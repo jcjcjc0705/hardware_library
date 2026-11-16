@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<!--
+  Test bench: two DM-J10010-2EC (CAN ID 2 and 3) and one OID wheel (CAN ID 5) on one DAMIAO
+  USB2CAN. Laid out like a robot's bringup: the hardware folders' macros, one <ros2_control>
+  block per protocol, both on the same port.
+-->
+<robot name="dm_oid_bench" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="hardware" default="real"/>
+  <xacro:arg name="port" default="/dev/serial/by-id/usb-HDSC_CDC_Device_00000000050C-if00"/>
+  <xacro:property name="hardware" value="$(arg hardware)"/>
+  <xacro:property name="port" value="$(arg port)"/>
+
+  <xacro:include filename="$(find damiao_hardware)/urdf/damiao.xacro"/>
+  <xacro:include filename="$(find oid_wheel_hardware)/urdf/oid_wheel.xacro"/>
+
+  <link name="base_link"/>
+
+  <xacro:macro name="motor_on_bench" params="name x type">
+    <joint name="${name}_joint" type="${type}">
+      <parent link="base_link"/>
+      <child link="${name}_link"/>
+      <origin xyz="${x} 0 0.1"/>
+      <axis xyz="0 0 1"/>
+      <xacro:if value="${type == 'revolute'}">
+        <limit lower="-12.5" upper="12.5" effort="150" velocity="10"/>
+      </xacro:if>
+    </joint>
+    <link name="${name}_link">
+      <visual>
+        <origin xyz="0.05 0 0"/>
+        <geometry><box size="0.1 0.02 0.02"/></geometry>
+      </visual>
+    </link>
+  </xacro:macro>
+  <xacro:motor_on_bench name="dm2" x="0.0" type="revolute"/>
+  <xacro:motor_on_bench name="dm3" x="0.3" type="revolute"/>
+  <xacro:motor_on_bench name="wheel" x="0.6" type="continuous"/>
+
+  <ros2_control name="dm_motors" type="system">
+    <xacro:damiao_hardware hardware="${hardware}" transport="dm_usb2can/Usb2Can" port="${port}"/>
+    <xacro:damiao_joint name="dm2_joint" can_id="2" master_id="0x12"/>
+    <xacro:damiao_joint name="dm3_joint" can_id="3" master_id="0x13"/>
+  </ros2_control>
+
+  <!-- Bench limits: 10 rad/s, gentle ramps (a bench supply can't absorb regenerated current). -->
+  <ros2_control name="wheel" type="system">
+    <xacro:oid_wheel_hardware hardware="${hardware}" transport="dm_usb2can/Usb2Can" port="${port}"/>
+    <xacro:oid_wheel_joint name="wheel_joint" can_id="5" max_velocity="10.0" accel="20.0" decel="20.0"/>
+  </ros2_control>
+</robot>

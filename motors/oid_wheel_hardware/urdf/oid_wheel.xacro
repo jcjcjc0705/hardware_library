@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<!--
+  Macros for a robot's <ros2_control> block. Include with
+    <xacro:include filename="$(find oid_wheel_hardware)/urdf/oid_wheel.xacro"/>
+
+  <ros2_control name="wheels" type="system">
+    <xacro:oid_wheel_hardware hardware="${hardware}" transport="dm_usb2can/Usb2Can" port="/dev/can_lf"/>
+    <xacro:oid_wheel_joint name="wheel_lf" can_id="5"/>
+  </ros2_control>
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- hardware: real (this plugin) or mock (mock_components/GenericSystem). -->
+  <xacro:macro name="oid_wheel_hardware"
+               params="hardware transport port feedback_timeout:=0.2 heartbeat_period:=0.05 max_frame_rate:=100">
+    <hardware>
+      <xacro:if value="${hardware == 'real'}">
+        <plugin>oid_wheel_hardware/OidWheelSystem</plugin>
+        <param name="transport">${transport}</param>
+        <param name="port">${port}</param>
+        <param name="feedback_timeout">${feedback_timeout}</param>
+        <param name="heartbeat_period">${heartbeat_period}</param>
+        <param name="max_frame_rate">${max_frame_rate}</param>
+      </xacro:if>
+      <xacro:if value="${hardware == 'mock'}">
+        <plugin>mock_components/GenericSystem</plugin>
+      </xacro:if>
+    </hardware>
+  </xacro:macro>
+
+  <!-- accel/decel 0: keep the ramps saved in the driver (U-FOC). -->
+  <xacro:macro name="oid_wheel_joint"
+               params="name can_id pole_pairs:=10 max_velocity:=30.0 accel:=0.0 decel:=0.0">
+    <joint name="${name}">
+      <param name="can_id">${can_id}</param>
+      <param name="pole_pairs">${pole_pairs}</param>
+      <param name="max_velocity">${max_velocity}</param>
+      <param name="accel">${accel}</param>
+      <param name="decel">${decel}</param>
+      <command_interface name="velocity"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="current"/>
+      <state_interface name="temperature_driver"/>
+      <state_interface name="voltage"/>
+      <state_interface name="error"/>
+    </joint>
+  </xacro:macro>
+
+</robot>

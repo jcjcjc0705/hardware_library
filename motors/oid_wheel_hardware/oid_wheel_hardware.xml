@@ -1,0 +1,5 @@
+<library path="oid_wheel_hardware">
+  <class name="oid_wheel_hardware/OidWheelSystem" type="oid_wheel_hardware::OidWheelSystem" base_class_type="hardware_interface::SystemInterface">
+    <description>OIDelec OID-MINI-CAN wheel drivers, velocity mode.</description>
+  </class>
+</library>

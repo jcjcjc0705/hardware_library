@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>dm_oid_bench</name>
+  <version>0.1.0</version>
+  <description>Test bench: two DM-J10010-2EC and an OID wheel on one DAMIAO USB2CAN.</description>
+  <maintainer email="a0905256272@gmail.com">screamlab</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>damiao_hardware</exec_depend>
+  <exec_depend>dm_usb2can</exec_depend>
+  <exec_depend>forward_command_controller</exec_depend>
+  <exec_depend>joint_state_broadcaster</exec_depend>
+  <exec_depend>mit_controller</exec_depend>
+  <exec_depend>oid_wheel_hardware</exec_depend>
+  <exec_depend>robot_bringup</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

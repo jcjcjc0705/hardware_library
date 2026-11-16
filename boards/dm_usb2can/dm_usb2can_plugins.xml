@@ -1,0 +1,5 @@
+<library path="dm_usb2can">
+  <class name="dm_usb2can/Usb2Can" type="dm_usb2can::Usb2Can" base_class_type="hw_transport::CanBus">
+    <description>DAMIAO USB2CAN (USB CDC serial, 921600 baud, standard frames).</description>
+  </class>
+</library>

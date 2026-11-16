@@ -1,0 +1,21 @@
+/**/controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    mit_controller:
+      type: mit_controller/MitController
+    wheel_controller:
+      type: forward_command_controller/ForwardCommandController
+
+/**/mit_controller:
+  ros__parameters:
+    joints: [dm2_joint, dm3_joint]
+    command_timeout: 0.5  # s without a MitCommand -> damping
+    damping_kd: 1.0       # N*m*s/rad
+
+/**/wheel_controller:
+  ros__parameters:
+    joints: [wheel_joint]
+    interface_name: velocity

@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<!--
+  Macros for a robot's <ros2_control> block. Include with
+    <xacro:include filename="$(find damiao_hardware)/urdf/damiao.xacro"/>
+
+  <ros2_control name="arm" type="system">
+    <xacro:damiao_hardware hardware="${hardware}" transport="dm_usb2can/Usb2Can" port="/dev/can_lf"/>
+    <xacro:damiao_joint name="joint1" can_id="1" master_id="0x11"/>
+  </ros2_control>
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- hardware: real (this plugin) or mock (mock_components/GenericSystem). -->
+  <xacro:macro name="damiao_hardware" params="hardware transport port feedback_timeout:=0.1">
+    <hardware>
+      <xacro:if value="${hardware == 'real'}">
+        <plugin>damiao_hardware/DamiaoSystem</plugin>
+        <param name="transport">${transport}</param>
+        <param name="port">${port}</param>
+        <param name="feedback_timeout">${feedback_timeout}</param>
+      </xacro:if>
+      <xacro:if value="${hardware == 'mock'}">
+        <plugin>mock_components/GenericSystem</plugin>
+      </xacro:if>
+    </hardware>
+  </xacro:macro>
+
+  <!-- One MIT joint: the five commands mit_controller claims, and every state the motor reports. -->
+  <xacro:macro name="damiao_joint" params="name can_id master_id initial_position:=0.0">
+    <joint name="${name}">
+      <param name="can_id">${can_id}</param>
+      <param name="master_id">${master_id}</param>
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <command_interface name="effort"/>
+      <command_interface name="kp"/>
+      <command_interface name="kd"/>
+      <state_interface name="position">
+        <param name="initial_value">${initial_position}</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+      <state_interface name="temperature"/>
+      <state_interface name="temperature_driver"/>
+      <state_interface name="error"/>
+    </joint>
+  </xacro:macro>
+
+</robot>

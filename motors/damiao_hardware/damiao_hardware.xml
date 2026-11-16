@@ -1,0 +1,5 @@
+<library path="damiao_hardware">
+  <class name="damiao_hardware/DamiaoSystem" type="damiao_hardware::DamiaoSystem" base_class_type="hardware_interface::SystemInterface">
+    <description>DAMIAO joint motors, MIT mode.</description>
+  </class>
+</library>
