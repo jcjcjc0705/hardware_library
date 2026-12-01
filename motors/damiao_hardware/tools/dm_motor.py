@@ -886,13 +886,18 @@ class DamiaoBus:
         if not 0 <= can_id <= 0x7FF:
             raise ValueError("CAN ID must be within [0, 0x7FF]")
         ok = self.write_param(motor, Reg.ESC_ID, can_id)
+        if not ok:
+            # The motor answers the write from its new ID, so the read-back above never matches:
+            # ask the new ID instead (seen on a DM-J4310, sub_ver 53, 2026-11-19).
+            probe = DamiaoMotor(slave_id=can_id, master_id=motor.master_id)
+            ok = self.read_param(probe, Reg.ESC_ID) == can_id
         if ok:
-            if save:
-                self.save_params(motor)
             with self._lock:
                 self._motors.pop(motor.slave_id, None)
                 motor.slave_id = can_id
                 self._motors[can_id] = motor
+            if save:
+                self.save_params(motor)
         return ok
 
     def get_master_id(self, motor: DamiaoMotor) -> Optional[int]:

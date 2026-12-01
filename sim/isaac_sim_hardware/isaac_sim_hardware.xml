@@ -1,0 +1,8 @@
+<library path="isaac_sim_hardware">
+  <class name="isaac_sim_hardware/IsaacSimSystem" type="isaac_sim_hardware::IsaacSimSystem" base_class_type="hardware_interface::SystemInterface">
+    <description>Robot simulated in Isaac Sim, through /isaac/joint_command, /isaac/joint_gains and /isaac/joint_states.</description>
+  </class>
+  <class name="isaac_sim_hardware/IsaacSimImu" type="isaac_sim_hardware::IsaacSimImu" base_class_type="hardware_interface::SensorInterface">
+    <description>The IMU of a robot simulated in Isaac Sim, from /isaac/imu (imu_model_node.py, the step gate's body state).</description>
+  </class>
+</library>

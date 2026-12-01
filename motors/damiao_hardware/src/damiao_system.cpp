@@ -27,6 +27,7 @@ constexpr std::uint8_t kRegControlMode = 0x0A;
 constexpr std::uint8_t kRegPmax = 0x15;
 constexpr std::uint8_t kRegVmax = 0x16;
 constexpr std::uint8_t kRegTmax = 0x17;
+constexpr std::uint8_t kRegCurrentBandwidth = 0x18;  // I_BW, float
 constexpr std::uint8_t kRegInternalPosition = 0x50;  // p_m
 constexpr std::uint32_t kModeMit = 1;
 constexpr double kKpMax = 500.0;  // fixed MIT gain ranges of the protocol
@@ -111,6 +112,13 @@ CallbackReturn DamiaoSystem::on_init(
       if (key.rfind("transport.", 0) == 0) {transport_params_[key.substr(10)] = value;}
     }
     if (hw.count("feedback_timeout")) {feedback_timeout_ = std::stod(hw.at("feedback_timeout"));}
+    if (hw.count("current_loop_bandwidth")) {
+      current_loop_bandwidth_ = std::stod(hw.at("current_loop_bandwidth"));
+      if (!(current_loop_bandwidth_ >= 100.0 && current_loop_bandwidth_ <= 10000.0)) {
+        RCLCPP_ERROR(logger, "current_loop_bandwidth must be in 100..10000 (the register's range)");
+        return CallbackReturn::ERROR;
+      }
+    }
 
     std::set<std::uint32_t> can_ids, master_ids;
     for (const auto & joint : info_.joints) {
@@ -240,9 +248,16 @@ CallbackReturn DamiaoSystem::on_configure(const rclcpp_lifecycle::State &)
         logger, "%s: communication-loss protection is off (TIMEOUT = 0): if this program stops, "
         "the motor keeps executing its last command. Set TIMEOUT and save it with DMTool.", joint);
     }
+    if (!check_current_loop(motor)) {
+      release_bus();
+      return CallbackReturn::ERROR;
+    }
+    const std::string bandwidth = current_loop_bandwidth_ > 0.0 ?
+      ", I_BW " + std::to_string(static_cast<int>(std::lround(motor.current_loop_bandwidth))) : "";
     RCLCPP_INFO(
-      logger, "%s: CAN ID 0x%X, Master ID 0x%X, MIT, PMAX/VMAX/TMAX %.1f/%.1f/%.1f, reduction %.3f",
-      joint, motor.can_id, motor.master_id, motor.pmax, motor.vmax, motor.tmax, motor.reduction);
+      logger, "%s: CAN ID 0x%X, Master ID 0x%X, MIT, PMAX/VMAX/TMAX %.1f/%.1f/%.1f, reduction %.3f%s",
+      joint, motor.can_id, motor.master_id, motor.pmax, motor.vmax, motor.tmax, motor.reduction,
+      bandwidth.c_str());
 
     // Handles of the interfaces the URDF declares; the rest stay null.
     for (std::size_t c = 0; c < kNumCommands; ++c) {
@@ -548,6 +563,74 @@ std::optional<DamiaoSystem::RegisterReply> DamiaoSystem::read_register(
     register_pending_ = false;
   }
   return std::nullopt;
+}
+
+std::optional<DamiaoSystem::RegisterReply> DamiaoSystem::write_register(
+  const Motor & motor, std::uint8_t rid, std::uint32_t raw, int tries)
+{
+  for (int attempt = 0; attempt < tries; ++attempt) {
+    {
+      std::lock_guard<std::mutex> lock(register_mutex_);
+      register_pending_ = true;
+      register_can_id_ = motor.can_id;
+      register_rid_ = rid;
+      register_reply_.reset();
+    }
+    hw_transport::CanFrame frame;
+    frame.id = kRegisterChannel;
+    frame.len = 8;
+    frame.data = {static_cast<std::uint8_t>(motor.can_id), static_cast<std::uint8_t>(motor.can_id >> 8),
+      0x55, rid, static_cast<std::uint8_t>(raw), static_cast<std::uint8_t>(raw >> 8),
+      static_cast<std::uint8_t>(raw >> 16), static_cast<std::uint8_t>(raw >> 24)};
+    bus_->send(frame);
+
+    std::unique_lock<std::mutex> lock(register_mutex_);
+    if (register_cv_.wait_for(
+        lock, std::chrono::milliseconds(100), [this] {return register_reply_.has_value();}))
+    {
+      return register_reply_;
+    }
+    register_pending_ = false;
+  }
+  return std::nullopt;
+}
+
+bool DamiaoSystem::check_current_loop(Motor & motor)
+{
+  if (!(current_loop_bandwidth_ > 0.0)) {return true;}
+  const auto logger = get_logger();
+  const char * joint = motor.joint.c_str();
+  const auto now = read_register(motor, kRegCurrentBandwidth);
+  if (!now) {
+    RCLCPP_ERROR(logger, "%s: couldn't read the current-loop bandwidth (I_BW, 0x18)", joint);
+    return false;
+  }
+  const double have = as_float(now->raw);
+  if (std::abs(have - current_loop_bandwidth_) < 0.5) {
+    motor.current_loop_bandwidth = have;
+    return true;
+  }
+  // The motor runs another bandwidth than the one this robot's model is measured at: set it for
+  // this run (RAM only; registers are written disabled).
+  send_special(motor, 0xFD);
+  std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  const float want = static_cast<float>(current_loop_bandwidth_);
+  std::uint32_t raw;
+  std::memcpy(&raw, &want, sizeof(raw));
+  const auto echo = write_register(motor, kRegCurrentBandwidth, raw);
+  const auto back = read_register(motor, kRegCurrentBandwidth);
+  if (!echo || !back || std::abs(as_float(back->raw) - want) > 0.5) {
+    RCLCPP_ERROR(
+      logger, "%s: the current-loop bandwidth (I_BW) is %.0f, not %.0f, and writing it failed",
+      joint, have, current_loop_bandwidth_);
+    return false;
+  }
+  motor.current_loop_bandwidth = as_float(back->raw);
+  RCLCPP_WARN(
+    logger, "%s: the current-loop bandwidth (I_BW) was %.0f; set to %.0f in RAM for this run. "
+    "Save it to flash (dm_motor.py or DMTool) so the motor starts with it.",
+    joint, have, current_loop_bandwidth_);
+  return true;
 }
 
 bool DamiaoSystem::request_feedback(Motor & motor, Feedback & out)

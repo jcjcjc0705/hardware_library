@@ -24,7 +24,7 @@ namespace oid_wheel_hardware
  *   transport           hw_transport plugin of the board, e.g. dm_usb2can/Usb2Can (required)
  *   port                the board's port (required)
  *   transport.<key>     passed to the transport as <key>
- *   feedback_timeout    seconds without a speed reply before read() fails (0.2)
+ *   feedback_timeout    seconds without a speed reply before read() fails (1.0)
  *   heartbeat_period    seconds between heartbeats; keep under half the driver's timeout (0.05)
  *   max_frame_rate      frames per second sent to each wheel driver, whatever the control rate
  *                       (100); see write() for why the traffic is kept low
@@ -125,7 +125,7 @@ private:
   std::vector<std::unique_ptr<Wheel>> wheels_;  // stable addresses for the RX callbacks
   std::string transport_, port_;
   hw_transport::Params transport_params_;
-  double feedback_timeout_ = 0.2;
+  double feedback_timeout_ = 1.0;
   double heartbeat_period_ = 0.05;
   double max_frame_rate_ = 100.0;
 

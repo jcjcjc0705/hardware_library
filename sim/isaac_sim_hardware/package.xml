@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>isaac_sim_hardware</name>
+  <version>0.1.0</version>
+  <description>
+    ros2_control plugins for a robot simulated in Isaac Sim, selected with hardware:=isaac: the
+    joints (isaac_sim_hardware/IsaacSimSystem) and the IMU (isaac_sim_hardware/IsaacSimImu), plus
+    the motor and IMU model nodes for the step gate of scene_gate.usda.
+  </description>
+  <maintainer email="a0905256272@gmail.com">screamlab</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>hardware_interface</depend>
+  <depend>pluginlib</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_lifecycle</depend>
+  <depend>sensor_msgs</depend>
+
+  <exec_depend>xacro</exec_depend>
+  <!-- motor_model_node.py, imu_model_node.py; onnxruntime comes from pip (robot_image/Dockerfile) -->
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

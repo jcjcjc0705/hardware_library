@@ -11,7 +11,8 @@
 | `transport` | 必填 | 開發板的 transport plugin，例如 `dm_usb2can/Usb2Can` |
 | `port` | 必填 | 開發板的 port，例如 `/dev/can_lf` |
 | `transport.<名稱>` | | 傳給 transport 的參數 |
-| `feedback_timeout` | `0.1` | 某顆馬達超過此秒數沒有回授時，`read()` 回傳 ERROR |
+| `feedback_timeout` | `1.0` | 某顆馬達超過此秒數沒有回授時，`read()` 回傳 ERROR。達妙 USB2CAN 流量大時，回授會一批批延遲才送到：一肢 4 顆 DM 加夾爪時每秒好幾次 40–60 ms，偶爾超過 100 ms（2026-12-01 實測，跟 CAN 線、USB 孔無關），0.1 s 會誤判成斷線 |
+| `current_loop_bandwidth` | 不檢查 | 每顆馬達應有的電流環頻寬（暫存器 I_BW，0x18，100–10000），例如 `2000`。configure 時讀取，不同就寫入 RAM（不存 flash）並發出警告；寫不進去就 configure 失敗 |
 
 `<joint>`：
 
@@ -31,7 +32,7 @@
 
 ## 行為
 
-- **configure**：對每顆馬達讀暫存器，確認 Master ID 與 URDF 一致、控制模式為 MIT，並讀取 PMAX/VMAX/TMAX（所有 MIT 數值依此換算）。`TIMEOUT` 為 0 時發出警告。
+- **configure**：對每顆馬達讀暫存器，確認 Master ID 與 URDF 一致、控制模式為 MIT，並讀取 PMAX/VMAX/TMAX（所有 MIT 數值依此換算）。`TIMEOUT` 為 0 時發出警告。有設 `current_loop_bandwidth` 時，I_BW 不同的馬達先失能，再把值寫入 RAM 並讀回確認。
 - **activate**：確認沒有故障；比對驅動器內部位置與回授位置，內部位置超出 ±PMAX 時拒絕啟動（此時 kp > 0 的目標會差 2×PMAX 的整數倍，馬達會全力拉扯）；清除殘留的指令後使能，並確認每顆都已使能。
 - **write**：每顆馬達送一幀 MIT 指令。尚未有 controller 寫入指令（NaN）時送零增益、零扭矩的被動指令。執行中內部位置離開 ±PMAX 時，kp 強制為 0。
 - **read**：回授逾時、馬達回報故障或自行失能時回傳 ERROR，controller_manager 隨即停用此 component 及使用它的 controller。
@@ -61,7 +62,26 @@
 
 內部位置超出 ±PMAX 時，kp > 0 的保持與移動會被拒絕。`tools/dm_motor.py` 直接執行時會掃描匯流排並讀取每顆馬達的設定（唯讀）。
 
+## 量測工具
+
+`ros2 run damiao_hardware dm_bench.py --port <port> <測試> ...`：直接接 CAN 轉接器，每 1 ms 對一顆馬達送一幀（MIT 指令，或不下指令的狀態查詢），位置、速度、回授扭矩都是 1 kHz，比 ros2_control 的迴圈細。`numpy` 之外不需要 ROS，也可以在主機上用 `python3 tools/dm_bench.py` 執行（要 `pyserial`；`--plot` 要 `matplotlib`）。port 要先空出來，跟 `dm_tui.py` 一樣。
+
+| 測試 | 做法 | 得到 |
+|---|---|---|
+| `bus --ids 1,2,3,4 [--gripper 5] [--seconds 60]` | 100 Hz，每顆 MIT 指令（起點附近 ±0.2 rad、0.5 Hz），可以加查詢 WHEELTEC 夾爪 | 每個裝置每週期有沒有回覆、最長空窗：終端電阻和接線的檢查 |
+| `ringdown --id N` | 目標步階、kd 很小；MIT 用 100 Hz 或 1 kHz，三種步階 | 振盪時驅動器給的剛性 ÷ kp、從指令看的慣量（kp / ω²）、回授扭矩對 MIT 公式的比例和延遲 |
+| `pulse --id N` | kp = kd = 0 的前饋扭矩，先 +P 再 −P | 從指令看的慣量 J = 2P / (a1 − a2)（摩擦抵掉）、摩擦 |
+| `hold --id N` | 小於靜摩擦的前饋扭矩維持 1.5 s，轉子不動 | 回授扭矩多久到要求值 |
+| `analyze <csv> [--plot]` | | 重新分析一份紀錄 |
+
+- 馬達型號由極對數判斷（21：DM-J10010，14：DM-J4310），決定增益、步階和扭矩；參數在檔案開頭的 `PROFILES`。速度上限照 24 V 的空載極速訂，48 V 時用 `--speed-limit` 放寬。
+- `--current-loop-bandwidth B`：測試時 I_BW 暫時是 B（只寫 RAM），結束後寫回原值。
+- 馬達會在起點附近轉幾十分之一圈（ringdown 最多約兩倍步階）。超出行程、超過速度、故障、溫度到 60 °C 就失能並結束；任何結束方式都會失能。
+- 紀錄寫在 `--out`（預設目前目錄）：`<時間>_<測試>_id<N>.csv`（每一幀送出和收到的）、`.json`（計畫、暫存器、結果），結束時印出分析。
+- 在 DM-J10010-2EC、DM-J4310-2EC（24 V、空載）上量到的：轉子加速時驅動器少給扭矩（電流環沒補反電動勢），從指令看的慣量是驅動器辨識值的 1.75 倍（I_BW 1000）或 1.35 倍（2000）；振盪的剛性是 kp 除以同一個倍數；靜止時照指令給；回授扭矩比實際扭矩晚約 10 ms。
+
 ## 注意
 
 - 馬達的 `TIMEOUT`（暫存器 0x09，單位 50 µs）為 0 時，通訊中斷保護關閉：程式被強制結束後，馬達會維持使能並持續執行最後一筆指令。以 DMTool 設定並存入 flash。
-- CAN ID、Master ID、控制模式、`TIMEOUT` 以 DMTool 或 `dm_motor.py` 設定。
+- CAN ID、Master ID、控制模式、`TIMEOUT`、I_BW 以 DMTool 或 `dm_motor.py` 設定。
+- 電流環（I_BW）沒有補償反電動勢：轉子加速時驅動器給的扭矩比指令少，從指令看等於慣量變大，大約與 I_BW 成反比（出廠 1000 時約為驅動器辨識值的 1.75 倍，2000 時約 1.35 倍；DM-J10010-2EC、DM-J4310-2EC 在 24 V 空載下實測）。

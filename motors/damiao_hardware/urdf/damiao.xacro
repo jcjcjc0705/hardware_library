@@ -10,19 +10,31 @@
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
-  <!-- hardware: real (this plugin) or mock (mock_components/GenericSystem). -->
-  <xacro:macro name="damiao_hardware" params="hardware transport port feedback_timeout:=0.1">
-    <hardware>
-      <xacro:if value="${hardware == 'real'}">
+  <!-- hardware: real (this plugin), mock (mock_components/GenericSystem), or a simulator.
+       current_loop_bandwidth: the current-loop bandwidth (register I_BW) every motor must have;
+       empty: not checked. -->
+  <xacro:macro name="damiao_hardware" params="hardware transport port feedback_timeout:=1.0 current_loop_bandwidth:=''">
+    <xacro:if value="${hardware == 'real'}">
+      <hardware>
         <plugin>damiao_hardware/DamiaoSystem</plugin>
         <param name="transport">${transport}</param>
         <param name="port">${port}</param>
         <param name="feedback_timeout">${feedback_timeout}</param>
-      </xacro:if>
-      <xacro:if value="${hardware == 'mock'}">
+        <xacro:if value="${current_loop_bandwidth != ''}">
+          <param name="current_loop_bandwidth">${current_loop_bandwidth}</param>
+        </xacro:if>
+      </hardware>
+    </xacro:if>
+    <xacro:if value="${hardware == 'mock'}">
+      <hardware>
         <plugin>mock_components/GenericSystem</plugin>
-      </xacro:if>
-    </hardware>
+      </hardware>
+    </xacro:if>
+    <!-- Any other value names a simulator folder (hardware/sim/<name>_sim_hardware), whose
+         xacro defines the macro <name>_sim_hardware emitting the <hardware> element. -->
+    <xacro:unless value="${hardware in ['real', 'mock']}">
+      <xacro:call macro="${hardware}_sim_hardware"/>
+    </xacro:unless>
   </xacro:macro>
 
   <!-- One MIT joint: the five commands mit_controller claims, and every state the motor reports. -->

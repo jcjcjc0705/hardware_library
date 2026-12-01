@@ -1,0 +1,5 @@
+<library path="wheeltec_gripper_hardware">
+  <class name="wheeltec_gripper_hardware/WheeltecGripperSystem" type="wheeltec_gripper_hardware::WheeltecGripperSystem" base_class_type="hardware_interface::SystemInterface">
+    <description>WHEELTEC MS42DC stepper grippers, position control.</description>
+  </class>
+</library>

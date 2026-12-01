@@ -24,7 +24,7 @@ pluginlib_export_plugin_description_file(hardware_interface damiao_hardware.xml)
 install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
 install(DIRECTORY urdf DESTINATION share/${PROJECT_NAME})
 # Debug tools: ros2 run damiao_hardware <script>
-install(PROGRAMS tools/dm_tui.py tools/dm_motor.py tools/dm_motor_ui.py DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS tools/dm_tui.py tools/dm_bench.py tools/dm_motor.py tools/dm_motor_ui.py DESTINATION lib/${PROJECT_NAME})
 install(TARGETS damiao_hardware LIBRARY DESTINATION lib)
 
 ament_package()

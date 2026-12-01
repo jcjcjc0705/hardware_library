@@ -27,7 +27,11 @@ namespace damiao_hardware
  *   transport           hw_transport plugin of the board, e.g. dm_usb2can/Usb2Can (required)
  *   port                the board's port, e.g. /dev/can_lf (required)
  *   transport.<key>     passed to the transport as <key>, e.g. transport.baudrate
- *   feedback_timeout    seconds without feedback from a motor before read() fails (0.1)
+ *   feedback_timeout    seconds without feedback from a motor before read() fails (1.0)
+ *   current_loop_bandwidth  the current-loop bandwidth (register I_BW, 0x18) every motor must
+ *                       have, e.g. 2000; not set: not checked. A motor with another value gets
+ *                       it written to RAM (not flash) at configure, with a warning; if that
+ *                       fails, configure fails.
  * <joint> params:
  *   can_id              the motor's CAN ID (ESC_ID), 1-15 (required)
  *   master_id           the motor's Master ID (MST_ID), the ID it replies on (required)
@@ -91,6 +95,7 @@ private:
     std::uint16_t can_id = 0;
     std::uint16_t master_id = 0;
     double pmax = 12.5, vmax = 20.0, tmax = 200.0;  // read from the motor in on_configure
+    double current_loop_bandwidth = 0.0;            // I_BW as running, if checked
     double reduction = 1.0;     // SimpleTransmission: actuator = (joint - offset) * reduction
     double offset = 0.0;
     std::array<hardware_interface::CommandInterface::SharedPtr, kNumCommands> commands{};
@@ -110,6 +115,10 @@ private:
     std::uint32_t frame_id = 0;  // the ID the reply came on = the motor's actual Master ID
   };
   std::optional<RegisterReply> read_register(const Motor & motor, std::uint8_t rid, int tries = 3);
+  /// Writes RAM only (0x55); the reply echoes the value the motor took.
+  std::optional<RegisterReply> write_register(
+    const Motor & motor, std::uint8_t rid, std::uint32_t raw, int tries = 3);
+  bool check_current_loop(Motor & motor);
   bool request_feedback(Motor & motor, Feedback & out);
 
   void on_frame(const hw_transport::CanFrame & frame);
@@ -122,7 +131,8 @@ private:
   std::unordered_map<std::uint32_t, std::size_t> by_master_id_;
   std::string transport_, port_;
   hw_transport::Params transport_params_;
-  double feedback_timeout_ = 0.1;
+  double feedback_timeout_ = 1.0;
+  double current_loop_bandwidth_ = 0.0;  // 0: not checked
 
   std::shared_ptr<hw_transport::CanBus> bus_;
   hw_transport::CanBus::SubscriptionId subscription_ = 0;

@@ -1,0 +1,63 @@
+<?xml version="1.0"?>
+<!--
+  Macros for a robot's <ros2_control> block. Include with
+    <xacro:include filename="$(find wheeltec_gripper_hardware)/urdf/wheeltec_gripper.xacro"/>
+
+  <ros2_control name="gripper_arm_l" type="system">
+    <xacro:wheeltec_gripper_hardware hardware="${hardware}" transport="dm_usb2can/Usb2Can" port="/dev/can_arm_l"/>
+    <xacro:wheeltec_gripper_joint name="arm_l_gripper" can_id="5"/>
+  </ros2_control>
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- hardware: real (this plugin), mock (mock_components/GenericSystem), or a simulator. -->
+  <xacro:macro name="wheeltec_gripper_hardware"
+               params="hardware transport port speed:=20.0 feedback_timeout:=1.0 max_frame_rate:=10">
+    <xacro:if value="${hardware == 'real'}">
+      <hardware>
+        <plugin>wheeltec_gripper_hardware/WheeltecGripperSystem</plugin>
+        <param name="transport">${transport}</param>
+        <param name="port">${port}</param>
+        <param name="speed">${speed}</param>
+        <param name="feedback_timeout">${feedback_timeout}</param>
+        <param name="max_frame_rate">${max_frame_rate}</param>
+      </hardware>
+    </xacro:if>
+    <xacro:if value="${hardware == 'mock'}">
+      <hardware>
+        <plugin>mock_components/GenericSystem</plugin>
+      </hardware>
+    </xacro:if>
+    <!-- Any other value names a simulator folder (hardware/sim/<name>_sim_hardware), whose
+         xacro defines the macro <name>_sim_hardware emitting the <hardware> element. -->
+    <xacro:unless value="${hardware in ['real', 'mock']}">
+      <xacro:call macro="${hardware}_sim_hardware"/>
+    </xacro:unless>
+  </xacro:macro>
+
+  <!-- Positions in rad of the gripper motor: 20 deg fully open, 1764 deg fully closed (the 4.9-turn
+       firmware). initial_value is for the mock (GenericSystem): fully open, reached, synced. -->
+  <xacro:macro name="wheeltec_gripper_joint"
+               params="name can_id open_position:=0.3490659 closed_position:=30.7876080">
+    <joint name="${name}">
+      <param name="can_id">${can_id}</param>
+      <param name="open_position">${open_position}</param>
+      <param name="closed_position">${closed_position}</param>
+      <command_interface name="position">
+        <param name="min">${open_position}</param>
+        <param name="max">${closed_position}</param>
+      </command_interface>
+      <state_interface name="position">
+        <param name="initial_value">${open_position}</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="reached">
+        <param name="initial_value">1.0</param>
+      </state_interface>
+      <state_interface name="synced">
+        <param name="initial_value">1.0</param>
+      </state_interface>
+    </joint>
+  </xacro:macro>
+
+</robot>

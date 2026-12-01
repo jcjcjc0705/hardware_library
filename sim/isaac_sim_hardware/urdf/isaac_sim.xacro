@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!--
+  The <hardware> element for hardware:=isaac. The motor folders' hardware macros call it
+  (xacro:call macro="${hardware}_sim_hardware") whenever `hardware` is neither real nor mock,
+  so a robot only needs to include this file:
+    <xacro:include filename="$(find isaac_sim_hardware)/urdf/isaac_sim.xacro"/>
+  Parameters are documented in include/isaac_sim_hardware/isaac_sim_system.hpp.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="isaac_sim_hardware"
+               params="topic_prefix:='/isaac' publish_rate:=50 state_timeout:=1.0 velocity_kd:=1.0 position_kp:=20.0 position_kd:=1.0 default_effort_limit:=100.0">
+    <hardware>
+      <plugin>isaac_sim_hardware/IsaacSimSystem</plugin>
+      <param name="topic_prefix">${topic_prefix}</param>
+      <param name="publish_rate">${publish_rate}</param>
+      <param name="state_timeout">${state_timeout}</param>
+      <param name="velocity_kd">${velocity_kd}</param>
+      <param name="position_kp">${position_kp}</param>
+      <param name="position_kd">${position_kd}</param>
+      <param name="default_effort_limit">${default_effort_limit}</param>
+    </hardware>
+  </xacro:macro>
+
+  <!-- The <hardware> element of the IMU's <ros2_control type="sensor"> block for hardware:=isaac
+       (isaac_sim_hardware/IsaacSimImu, include/isaac_sim_hardware/isaac_sim_imu.hpp). -->
+  <xacro:macro name="isaac_sim_imu_hardware" params="topic_prefix:='/isaac' state_timeout:=0.2">
+    <hardware>
+      <plugin>isaac_sim_hardware/IsaacSimImu</plugin>
+      <param name="topic_prefix">${topic_prefix}</param>
+      <param name="state_timeout">${state_timeout}</param>
+    </hardware>
+  </xacro:macro>
+</robot>
