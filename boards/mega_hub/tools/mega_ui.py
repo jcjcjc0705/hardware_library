@@ -61,6 +61,10 @@ COMMON: Dict[str, tuple] = {
     "log_port_busy": ("{p} is held by another program (a driver such as mega_hub_node.py?): let it go first.",
                       "{p} 被別的程式佔用（mega_hub_node.py 之類的驅動？）：先讓它放開。"),
     "log_lost": ("Link lost: {e}", "連線中斷：{e}"),
+    "log_protocol": ("{p}: the board speaks protocol {v}, this tool {w}. Upload mega_hub firmware 0.3.0: "
+                     "mega_hub/firmware/firmware.sh build, then upload (with the port free).",
+                     "{p}：板子用的是協定 {v}，這個工具是協定 {w}。請燒 mega_hub 韌體 0.3.0："
+                     "mega_hub/firmware/firmware.sh build，再 upload（序列埠要空著）。"),
     "log_error": ("Error: {e}", "錯誤：{e}"),
     "log_unhandled": ("Unexpected error: {e}", "未預期的錯誤：{e}"),
     "no_data": ("no data", "無資料"),
@@ -239,7 +243,9 @@ class MegaWindow(QMainWindow):
 
     def _tick(self):
         if self.link.is_open and self.link.error:
-            self.log(self.tr_("log_lost", e=self.link.error))
+            wrong = self.link.wrong_protocol
+            self.log(self.tr_("log_protocol", p=self.link.port, v=wrong, w=hub.PROTOCOL) if wrong is not None
+                     else self.tr_("log_lost", e=self.link.error))
             self.link.close()
             self.update_conn()
         if (self.link.is_open and not self.link.version and not self._version_asked and
@@ -305,6 +311,9 @@ class MegaUi(MegaWindow):
         "drift_wait": ("measuring (a few s)", "量測中（幾秒）"),
         "protocol_bad": ("{v}: this tool speaks {w}", "{v}：這個工具用的是 {w}"),
         "grp_channels": ("UARTs and analog pins", "UART 和類比腳"),
+        "grp_pins": ("Analog pins (each one's median of 3 reads)", "類比腳（每腳最近 3 次讀值的中位數）"),
+        "pins_none": ("no pins read: set them above", "沒有讀任何腳：在上面設定"),
+        "analog_last": ("{n} pins", "{n} 支腳"),
         "c_set": ("Run at", "設定"),
         "c_rate": ("Here", "這邊收到"),
         "c_board": ("The board's counts", "板子的計數"),
@@ -318,10 +327,10 @@ class MegaUi(MegaWindow):
         "ch_note": ("After a start nothing runs: set a UART's baud or the pins to see what comes (Serial1 RX1 D19 "
                     "TX1 D18, Serial2 RX2 D17 TX2 D16, Serial3 RX3 D15 TX3 D14; A0-A15). Buffer full: times its "
                     "64-byte input buffer was full, so bytes were lost. Last: a UART's last bytes as text (. for the "
-                    "rest); the pins' volts (each one's median of 3 reads).",
+                    "rest); the pins: how many, their volts below.",
                     "開機後什麼都不跑：設 UART 的鮑率或類比腳，才看得到資料（Serial1 RX1 D19、TX1 D18，Serial2 RX2 D17、"
                     "TX2 D16，Serial3 RX3 D15、TX3 D14；A0–A15）。緩衝滿：64 bytes 的輸入緩衝滿了的次數，有 byte 掉了。"
-                    "最後收到：UART 最後的 bytes 當文字看（其他的是 .）；類比腳的電壓（每腳最近 3 次讀值的中位數）。"),
+                    "最後收到：UART 最後的 bytes 當文字看（其他的是 .）；類比腳：幾支，電壓在下面。"),
         "ask_version": ("Ask its version", "問版本"),
         "restart": ("Restart the Mega", "重開 Mega"),
         "restart_q": ("Restart the Mega? Its data stops for about 2 s; what is set here starts again.",
@@ -341,7 +350,7 @@ class MegaUi(MegaWindow):
         self._bytes = (time.monotonic(), 0)
         self._kbps = 0.0
         super().__init__()
-        self.resize(1100, 640)
+        self.resize(1100, 780)
 
     def build_body(self) -> QWidget:
         body = QWidget()
@@ -379,6 +388,12 @@ class MegaUi(MegaWindow):
                 grid.addWidget(self.cells[(name, key)], i + 1, j)
         grid.setColumnStretch(4, 1)
         grid.addWidget(self.hint("ch_note"), len(CHANNELS) + 1, 0, 1, len(COLUMNS) + 1)
+        box.addWidget(g)
+
+        g, self.pin_grid = self.group("grp_pins", QGridLayout)
+        self.pin_cells = {}             # pin -> (its label, its value): as many as the board reads
+        self.pin_none = self.value()
+        self.pin_grid.addWidget(self.pin_none, 0, 0)
         box.addWidget(g)
 
         row = QHBoxLayout()
@@ -437,6 +452,7 @@ class MegaUi(MegaWindow):
         if not link.is_open:
             for v in list(self.board.values()) + list(self.cells.values()):
                 v.setText("—")
+            self.show_pins({})
             return
         with link.lock:
             version, st, crc = link.version, link.status, link.reader.crc_errors
@@ -467,8 +483,27 @@ class MegaUi(MegaWindow):
                                                  if a and a['pins'] else "—")
         self.cells[("analog", "c_board")].setText(
             self.tr_("analog_board", p=a['packets'], s=a['sample_ms'], t=a['period_ms']) if a and a['pins'] else "—")
-        self.cells[("analog", "c_last")].setText(
-            "  ".join(f"A{p} {v:.2f} V" for p, v in sorted(last.items())) if last else "—")
+        self.cells[("analog", "c_last")].setText(self.tr_("analog_last", n=len(last)) if last else "—")
+        self.show_pins(last or {})
+
+    def show_pins(self, volts):
+        """A cell for each pin read (four to a row), its volts."""
+        pins = sorted(volts)
+        if pins != sorted(self.pin_cells):
+            for tag, value in self.pin_cells.values():
+                for w in (tag, value):
+                    self.pin_grid.removeWidget(w)
+                    w.deleteLater()
+            self.pin_cells = {}
+            for k, pin in enumerate(pins):
+                tag, value = QLabel(f"A{pin}"), self.value()
+                self.pin_grid.addWidget(tag, k // 4 + 1, (k % 4) * 2)
+                self.pin_grid.addWidget(value, k // 4 + 1, (k % 4) * 2 + 1)
+                self.pin_cells[pin] = (tag, value)
+        self.pin_none.setText(self.tr_("pins_none") if self.link.is_open and not pins else "")
+        self.pin_none.setVisible(not pins)
+        for pin, (_, value) in self.pin_cells.items():
+            value.setText(f"{volts[pin]:.3f} V")
 
 
 def main():

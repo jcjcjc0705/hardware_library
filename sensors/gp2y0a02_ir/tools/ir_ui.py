@@ -9,14 +9,15 @@ tmini_ui.py.
     python3 ir_ui.py --lang zh --port /dev/ttyACM0 --baud 115200 --unit 1023@5V    # any board printing numbers
 
 The IR gives a voltage, so a board reads it; two kinds (ir_source.py): a sensor hub board (the Arduino Mega's
-mega_hub firmware, or another board that speaks its protocol), or any board that prints a line of up to six
-numbers for each reading (volts, millivolts, or ADC counts of a given full scale).
+mega_hub firmware, or another board that speaks its protocol: the pins given, --pins or typed in), or any board
+that prints a line of numbers for each reading (volts, millivolts, or ADC counts of a given full scale): as many
+inputs as it has, up to 16.
 
 Live: each input's voltage (the median of the last 0.2 s) and its distance by the calibration, and which one
 reads the highest (block one to see which input it is on; --names labels them). Plot: the voltages over the
-last 10 s. Calibration: one IR at a time, a flat board at a few distances, the voltage of each recorded,
-d = scale * V^-exponent fitted, and written into the calibration file (--config; by default ir_cal.py's: mega_hub's
-config/mega_hub.yaml beside this package). A node reads the file when it starts.
+last 10 s. Calibration: one IR at a time, a flat board at a few distances (a row each; recording the last row
+adds another), the voltage of each recorded, d = scale * V^-exponent fitted, and written into the calibration
+file (--config; by default config/ir_calibration.yaml here). A node reads the file when it starts.
 
 The port is opened exclusively: a driver that has it open (mega_hub_node.py on a sensor hub board) has to let go
 of it first.
@@ -38,8 +39,8 @@ try:
     from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
     from PyQt6.QtWidgets import (
         QApplication, QComboBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
-        QMainWindow, QMessageBox, QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTextEdit,
-        QVBoxLayout, QWidget,
+        QLineEdit, QMainWindow, QMessageBox, QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget,
+        QTextEdit, QVBoxLayout, QWidget,
     )
 except ImportError as exc:  # pragma: no cover
     raise SystemExit(
@@ -53,15 +54,33 @@ import ir_source  # noqa: E402
 MONO = QFont("monospace")
 EN, ZH = 0, 1
 LANG = EN
-COLOURS = ["#1c7ed6", "#e8590c", "#f59f00", "#2f9e44", "#ae3ec9", "#495057"]
-PINS = list(range(6))       # --pins: a sensor hub board's pins read (a board printing numbers: its columns)
-NAMES = [""] * 6            # --names: a label for each
+COLOURS = ["#1c7ed6", "#e8590c", "#f59f00", "#2f9e44", "#ae3ec9", "#495057", "#0ca678", "#d6336c",
+           "#7048e8", "#74b816", "#1098ad", "#f76707", "#3b5bdb", "#c2255c", "#5c940d", "#868e96"]
+PINS = list(range(6))       # --pins, or typed in: a sensor hub board's pins read
+INPUTS = list(range(6))     # the inputs shown: the board's pins, or a printing board's columns (A0, A1, ...)
+NAMES = []                  # --names: a label for each input, in order
 CONFIG = ""                 # --config: the calibration file
 
 
+def colour(i: int) -> str:
+    return COLOURS[i % len(COLOURS)]
+
+
 def label(i: int) -> str:
-    pin = f"A{PINS[i]}" if i < len(PINS) else f"#{i + 1}"
-    return f"{pin} {NAMES[i]}" if NAMES[i] else pin
+    pin = f"A{INPUTS[i]}" if i < len(INPUTS) else f"#{i + 1}"
+    return f"{pin} {NAMES[i]}" if i < len(NAMES) and NAMES[i] else pin
+
+
+def parse_pins(text: str):
+    """'0-5', '0,2,4', 'A8-A10' -> pin numbers in that order (each once); ValueError when it isn't that."""
+    pins = []
+    for part in text.upper().replace("A", "").replace(" ", "").split(","):
+        if part:
+            a, _, b = part.partition("-")
+            pins += [v for v in range(int(a), int(b or a) + 1) if v not in pins]
+    if not 1 <= len(pins) <= ir_cal.MAX_INPUTS or not all(0 <= v < ir_cal.MAX_INPUTS for v in pins):
+        raise ValueError(f"one to {ir_cal.MAX_INPUTS} of 0-{ir_cal.MAX_INPUTS - 1}")
+    return pins
 V_MAX = 3.3             # V at the right of the bars and the top of the plot
 LIVE = 0.2              # s: the median the live values take
 SPAN = 10.0             # s the plot shows
@@ -76,6 +95,9 @@ STRINGS: Dict[str, tuple] = {
     "how_no_hub": ("a sensor hub board: mega_hub's hub.py not found", "經集線板：找不到 mega_hub 的 hub.py"),
     "how_text": ("a board printing numbers", "文字（任何板子）"),
     "port": ("Port", "序列埠"), "baud": ("Baud", "鮑率"), "unit": ("Numbers in", "數字是"),
+    "pins": ("Pins", "腳位"), "log_pins": ("Pins: {p}", "腳位：{p}"),
+    "log_bad_pins": ("Pins {t}: {e}", "腳位 {t}：{e}"),
+    "log_inputs": ("{n} inputs", "{n} 路"),
     "unit_V": ("volts", "電壓（V）"), "unit_mV": ("millivolts", "毫伏（mV）"),
     "unit_1023@5V": ("ADC 0-1023 of 5 V", "ADC 0–1023 對 5 V"), "unit_4095@3.3V": ("ADC 0-4095 of 3.3 V", "ADC 0–4095 對 3.3 V"),
     "refresh": ("Refresh", "重新整理"), "connect": ("Connect", "連線"), "disconnect": ("Disconnect", "斷線"),
@@ -90,8 +112,11 @@ STRINGS: Dict[str, tuple] = {
     "highest_fmt": ("{n}: {v:.2f} V", "{n}：{v:.2f} V"),
     "highest_none": ("none above {b:.1f} V: nothing within about 60 cm", "沒有超過 {b:.1f} V：約 60 cm 內沒東西"),
     "l_rate": ("Readings", "讀值"), "rate_fmt": ("{r:.1f} a second", "每秒 {r:.1f} 筆"),
-    "live_note": ("Block one IR with a hand at about 20 cm: its row goes red. That shows which input it is on.",
-                  "在一顆前面約 20 cm 擋手，它那一列會框紅，看得出它接在哪一個輸入。"),
+    "live_note": ("Block one IR with a hand at about 20 cm: its row goes red. That shows which input it is on. "
+                  "A sensor hub board reads the pins given (Pins, e.g. 0-4 or 0-6); a board printing numbers shows "
+                  "as many as it prints.",
+                  "在一顆前面約 20 cm 擋手，它那一列會框紅，看得出它接在哪一個輸入。集線板讀「腳位」給的腳（例如 0-4、"
+                  "0-6）；會印數字的板子印幾個就顯示幾路。"),
     "tab_plot": ("Plot", "曲線"), "tab_cal": ("Calibration", "校正"),
     "plot_title": ("Voltage (V), last 10 s", "電壓（V），最近 10 s"),
     "c_sensor": ("IR", "紅外線"), "c_file": ("File", "檔案"),
@@ -104,9 +129,10 @@ STRINGS: Dict[str, tuple] = {
     "clear": ("Clear", "清除"), "fit": ("Fit", "擬合"), "write": ("Write to the file", "寫進檔案"),
     "cal_note": ("A flat, light board (at least 10 x 10 cm), square to the beam, at each distance from the front of "
                  "the IR; nothing else within its view. Select a row, Record, move the board, the next row, ... "
-                 "Then Fit, and Write. A node reads the file when it starts. The distances can be edited.",
+                 "Then Fit, and Write. A node reads the file when it starts. The distances can be edited; recording "
+                 "the last row adds another.",
                  "在 IR 正前方放一塊平的淺色板子（至少 10 × 10 cm），垂直於光束，視野裡不要有別的東西。"
-                 "選一列、按記錄，移動板子，換下一列……都量完按擬合，再寫入。node 啟動時才會讀這個檔案。距離可以改。"),
+                 "選一列、按記錄，移動板子，換下一列……都量完按擬合，再寫入。node 啟動時才會讀這個檔案。距離可以改；記錄最後一列時會多一列。"),
     "confirm": ("Confirm", "確認"), "no_data": ("no data", "無資料"),
     "log_ready": ("Ready. A driver that has the port open (mega_hub_node.py on a sensor hub board) has to let go "
                   "of it first.",
@@ -115,6 +141,10 @@ STRINGS: Dict[str, tuple] = {
     "log_hub": ("{p}: {v}", "{p}：{v}"),
     "log_text": ("{p}: {n} numbers a line", "{p}：每行 {n} 個數字"),
     "log_disconnected": ("Disconnected", "已斷線"),
+    "log_protocol": ("{p}: the board speaks protocol {v}, this tool {w}. Upload mega_hub firmware 0.3.0 to it "
+                     "(mega_hub/firmware/firmware.sh build, then upload).",
+                     "{p}：板子用的是協定 {v}，這個工具是協定 {w}。請燒 mega_hub 韌體 0.3.0"
+                     "（mega_hub/firmware/firmware.sh build，再 upload）。"),
     "log_port_busy": ("{p} is held by another program (a driver such as mega_hub_node.py?): let it go first.",
                       "{p} 被別的程式佔用（mega_hub_node.py 之類的驅動？）：先讓它放開。"),
     "log_lost": ("Link lost: {e}", "連線中斷：{e}"),
@@ -197,14 +227,14 @@ class VoltPlot(QWidget):
             text = label(i)
             tw = p.fontMetrics().horizontalAdvance(text) + 18
             x0 -= tw
-            p.fillRect(QRectF(x0, 8, 10, 10), QColor(COLOURS[i]))
+            p.fillRect(QRectF(x0, 8, 10, 10), QColor(colour(i)))
             p.drawText(QRectF(x0 + 13, 2, tw, 20), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
         if len(self.series) < 2:
             return
         for i in range(n):
             points = [QPointF(left + pw * (1 + t / SPAN), top + ph * (1 - min(max(v[i], 0.0), V_MAX) / V_MAX))
                       for t, v in self.series if i < len(v)]
-            p.setPen(QPen(QColor(COLOURS[i]), 1.5))
+            p.setPen(QPen(QColor(colour(i)), 1.5))
             p.drawPolyline(QPolygonF(points))
 
 
@@ -303,6 +333,12 @@ class MainWindow(QMainWindow):
         self.unit_box = QComboBox()
         self.unit_box.addItems([""] * len(ir_source.UNITS))
         bar.addWidget(self.unit_box)
+        self.lbl_pins = self.label("pins")
+        bar.addWidget(self.lbl_pins)
+        self.pins_edit = QLineEdit(", ".join(str(v) for v in PINS))
+        self.pins_edit.setMaximumWidth(120)
+        self.pins_edit.editingFinished.connect(self.set_pins)
+        bar.addWidget(self.pins_edit)
         bar.addWidget(self.button("refresh", self.refresh_ports))
         self.btn_connect = QPushButton()
         self.btn_connect.setMinimumWidth(110)
@@ -324,21 +360,10 @@ class MainWindow(QMainWindow):
         box = QVBoxLayout(left)
         g = QGroupBox()
         self.t(g.setTitle, "grp_live")
-        grid = QGridLayout(g)
+        grid = self.live_grid = QGridLayout(g)
         for j, key in ((0, "h_input"), (1, "h_volts"), (3, "h_dist")):
             grid.addWidget(self.label(key), 0, j)
         self.tags, self.bars, self.volt_text, self.dist_text = [], [], [], []
-        for i in range(ir_cal.CHANNELS):
-            tag = QLabel(label(i))
-            tag.setStyleSheet(f"color:{COLOURS[i]};font-weight:bold;")
-            self.tags.append(tag)
-            grid.addWidget(tag, i + 1, 0)
-            self.bars.append(VoltBar(COLOURS[i]))
-            grid.addWidget(self.bars[i], i + 1, 1)
-            self.volt_text.append(self.value())
-            grid.addWidget(self.volt_text[i], i + 1, 2)
-            self.dist_text.append(self.value())
-            grid.addWidget(self.dist_text[i], i + 1, 3)
         grid.setColumnStretch(1, 1)
         box.addWidget(g)
         form = QFormLayout()
@@ -365,7 +390,6 @@ class MainWindow(QMainWindow):
         box = QVBoxLayout(page)
         form = QFormLayout()
         self.sensor = QComboBox()
-        self.sensor.addItems([label(i) for i in range(ir_cal.CHANNELS)])
         form.addRow(self.label("c_sensor"), self.sensor)
         self.cal_file, self.cal_now, self.cal_fit = self.value(), self.value(), self.value()
         self.cal_file.setText(CONFIG)
@@ -378,6 +402,7 @@ class MainWindow(QMainWindow):
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.clear_table()
+        self.set_inputs(INPUTS)
         self.sensor.currentIndexChanged.connect(self._sensor_changed)
         box.addWidget(self.table, 1)
         row = QHBoxLayout()
@@ -421,6 +446,10 @@ class MainWindow(QMainWindow):
         text = not self.via_hub()
         for w in (self.lbl_baud, self.baud_box, self.lbl_unit, self.unit_box):
             w.setVisible(text)
+        for w in (self.lbl_pins, self.pins_edit):
+            w.setVisible(not text)
+        if not text:
+            self.set_inputs(PINS)
 
     def refresh_ports(self):
         current = self.port_box.currentText()
@@ -458,6 +487,7 @@ class MainWindow(QMainWindow):
         self.log(tr("log_connecting", p=port))
         try:
             if self.via_hub():
+                self.set_inputs(PINS)
                 self.source = ir_source.HubIr(self.hub, PINS)
                 self.source.open(port)
             else:
@@ -484,8 +514,60 @@ class MainWindow(QMainWindow):
     # ---------------- calibration
     def _show_calibration(self):
         i = self.sensor.currentIndex()
-        scales, exponents = self.calibration
+        if i < 0:
+            self.cal_now.setText("—")
+            return
+        scales, exponents = ir_cal.as_many(self.calibration, i + 1)
         self.cal_now.setText(tr("cal_fmt", a=scales[i], b=exponents[i]))
+
+    # ---------------- inputs
+    def set_inputs(self, inputs):
+        """Show these inputs (pin numbers, or a printing board's columns): a row each, and in the calibration."""
+        inputs = list(inputs)
+        if inputs == INPUTS and len(self.tags) == len(inputs):
+            return
+        INPUTS[:] = inputs
+        grid = self.live_grid
+        for w in self.tags + self.bars + self.volt_text + self.dist_text:
+            grid.removeWidget(w)
+            w.deleteLater()
+        self.tags, self.bars, self.volt_text, self.dist_text = [], [], [], []
+        for i in range(len(inputs)):
+            tag = QLabel(label(i))
+            tag.setStyleSheet(f"color:{colour(i)};font-weight:bold;")
+            self.tags.append(tag)
+            grid.addWidget(tag, i + 1, 0)
+            self.bars.append(VoltBar(colour(i)))
+            grid.addWidget(self.bars[i], i + 1, 1)
+            self.volt_text.append(self.value())
+            grid.addWidget(self.volt_text[i], i + 1, 2)
+            self.dist_text.append(self.value())
+            grid.addWidget(self.dist_text[i], i + 1, 3)
+        current = self.sensor.currentIndex()
+        self.sensor.blockSignals(True)
+        self.sensor.clear()
+        self.sensor.addItems([label(i) for i in range(len(inputs))])
+        self.sensor.setCurrentIndex(min(max(current, 0), len(inputs) - 1) if inputs else -1)
+        self.sensor.blockSignals(False)
+        if self.sensor.currentIndex() != current:
+            self.clear_table()
+        self._show_calibration()
+
+    def set_pins(self):
+        text = self.pins_edit.text()
+        try:
+            pins = parse_pins(text)
+        except ValueError as e:
+            self.log(tr("log_bad_pins", t=text, e=e))
+            return
+        if pins == PINS:
+            return
+        PINS[:] = pins
+        self.log(tr("log_pins", p=", ".join(f"A{v}" for v in pins)))
+        if self.via_hub():
+            self.set_inputs(PINS)
+            if isinstance(self.source, ir_source.HubIr):
+                self.source.set_pins(PINS)
 
     def _sensor_changed(self, *_):
         self._show_calibration()
@@ -517,7 +599,7 @@ class MainWindow(QMainWindow):
             return
         r, ch = rows[0].row(), self.sensor.currentIndex()
         d = self.row_distance(r)
-        if not (self.source and self.source.is_open) or d is None:
+        if not (self.source and self.source.is_open) or d is None or ch < 0:
             return
         now = time.monotonic()
         self._record = (r, ch, now, now + RECORD)
@@ -534,8 +616,18 @@ class MainWindow(QMainWindow):
         self.table.item(r, 1).setText(f"{v:.3f}")
         self.table.item(r, 2).setText(str(len(readings)))
         self.log(tr("log_recorded", n=label(ch), d=self.row_distance(r) * 100, v=v, k=len(readings)))
-        if r + 1 < self.table.rowCount():
-            self.table.selectRow(r + 1)
+        if r + 1 == self.table.rowCount():          # the last one: another row for the next distance
+            self.add_row()
+        self.table.selectRow(r + 1)
+
+    def add_row(self):
+        r = self.table.rowCount()
+        self.table.insertRow(r)
+        self.table.setItem(r, 0, QTableWidgetItem(""))
+        for c in range(1, 5):
+            item = QTableWidgetItem("")
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            self.table.setItem(r, c, item)
 
     def do_fit(self):
         ch = self.sensor.currentIndex()
@@ -582,13 +674,15 @@ class MainWindow(QMainWindow):
     def _tick(self):
         src = self.source
         if src and src.is_open and src.error:
-            self.log(tr("log_lost", e=src.error))
+            wrong = getattr(src, "wrong_protocol", None)
+            self.log(tr("log_protocol", p=src.port, v=wrong, w=self.hub.PROTOCOL) if wrong is not None
+                     else tr("log_lost", e=src.error))
             self.disconnect_()
             src = None
         if self._record and time.monotonic() >= self._record[3]:
             self._finish_record()
         if not (src and src.is_open):
-            for i in range(6):
+            for i in range(len(self.bars)):
                 self.bars[i].set(None, False)
                 self.volt_text[i].setText("—")
                 self.dist_text[i].setText("—")
@@ -608,12 +702,17 @@ class MainWindow(QMainWindow):
                 self._announced = True
                 self.log(tr("log_text", p=src.port, n=src.channels))
             self.update_conn()
+        if isinstance(src, ir_source.TextIr) and src.channels and src.channels != len(INPUTS):
+            self.set_inputs(range(src.channels))            # as many as it prints
+            self.log(tr("log_inputs", n=src.channels))
+            self.update_conn()
         now = time.monotonic()
         recent = [(t - now, v) for t, v in src.readings(now - SPAN)]
         live = [v for t, v in recent if t > -LIVE]
         n = max((len(v) for v in live), default=0)
-        if not live:
-            for i in range(6):
+        n = min(n, len(self.bars))
+        if not live or not n:
+            for i in range(len(self.bars)):
                 self.bars[i].set(None, False)
                 self.volt_text[i].setText(tr("no_data") if i == 0 else "—")
                 self.dist_text[i].setText("—")
@@ -622,8 +721,8 @@ class MainWindow(QMainWindow):
             volts = [statistics.median(v[i] for v in live if i < len(v)) for i in range(n)]
             top = max(range(n), key=lambda i: volts[i])
             hot = volts[top] > BLOCKED
-            scales, exponents = self.calibration
-            for i in range(6):
+            scales, exponents = ir_cal.as_many(self.calibration, n)
+            for i in range(len(self.bars)):
                 if i >= n:
                     self.bars[i].set(None, False)
                     self.volt_text[i].setText("—")
@@ -654,7 +753,7 @@ def main():
     ap.add_argument("--hub", action="store_true", help="the port is a sensor hub board's")
     ap.add_argument("--baud", type=int, default=0, help="a board printing numbers: its baud (default 115200)")
     ap.add_argument("--unit", choices=ir_source.UNITS, default="", help="a board printing numbers: what they are")
-    ap.add_argument("--pins", default="0-5", help="a sensor hub board's analog pins, up to six (default 0-5: A0-A5)")
+    ap.add_argument("--pins", default="0-5", help="a sensor hub board's analog pins, e.g. 0-4 or 0-6 (default 0-5)")
     ap.add_argument("--names", default="", help="a label for each input, comma-separated (e.g. where each IR is)")
     ap.add_argument("--config", default=ir_cal.CONFIG,
                     help=f"the calibration file to read and write (default {ir_cal.CONFIG})")
@@ -662,17 +761,10 @@ def main():
     global CONFIG
     CONFIG = os.path.abspath(args.config)
     try:
-        pins = [int(v) for part in args.pins.upper().replace("A", "").split(",") if part
-                for v in (range(int(part.split("-")[0]), int(part.split("-")[-1]) + 1))]
-    except ValueError:
-        ap.error(f"--pins {args.pins}: e.g. 0-5 or 0,2,4")
-    if not 1 <= len(pins) <= ir_cal.CHANNELS or not all(0 <= v <= 15 for v in pins):
-        ap.error(f"--pins: one to {ir_cal.CHANNELS} of 0-15")
-    PINS[:] = pins
-    names = [n.strip() for n in args.names.split(",")] if args.names else []
-    if len(names) > ir_cal.CHANNELS:
-        ap.error(f"--names: at most {ir_cal.CHANNELS}")
-    NAMES[:len(names)] = names
+        PINS[:] = INPUTS[:] = parse_pins(args.pins)
+    except ValueError as e:
+        ap.error(f"--pins {args.pins}: {e} (e.g. 0-5 or 0,2,4)")
+    NAMES[:] = [n.strip() for n in args.names.split(",")] if args.names else []
     LANG = ZH if args.lang == "zh" else EN
     app = QApplication([sys.argv[0]] + qt_args)
     window = MainWindow()

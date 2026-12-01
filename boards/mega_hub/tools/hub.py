@@ -243,6 +243,8 @@ class Link:
         self.times = collections.defaultdict(lambda: collections.deque(maxlen=1000))
         self.clock = ClockOffset()
         self.bytes_in = 0
+        self.bad_packets = 0            # a good CRC but a layout this doesn't read
+        self.wrong_protocol = None      # the board's protocol when it isn't PROTOCOL: the reader stopped
         self.opened_at = 0.0
 
     @property
@@ -340,6 +342,12 @@ class Link:
             return fit[2] * 1000.0 if fit and len(self.clock.bins) >= 4 else None
 
     def _run(self):
+        try:
+            self._read()
+        except Exception as e:          # noqa: BLE001: a reader that stops says why (a listener's error too)
+            self.error = f'{type(e).__name__}: {e}'
+
+    def _read(self):
         s = self._serial
         asked = time.monotonic()
         while not self._stop.is_set():
@@ -359,24 +367,40 @@ class Link:
                 self.bytes_in += len(data)
                 for p in self.reader.feed(data):
                     self.times[(p.type, p.source)].append(now)
-                    if p.type == VERSION:
+                    if p.type == VERSION and p.payload:
                         self.version = (p.payload[0], p.payload[1:].decode(errors='replace'))
+                        if self.version[0] != PROTOCOL:
+                            self.wrong_protocol = self.version[0]
+                            self.error = (f'the board speaks protocol {self.version[0]} ({self.version[1]}); this '
+                                          f'speaks {PROTOCOL}: upload mega_hub firmware 0.3.0 to it')
+                            return
                         calls.append((self._setup, ()))
                         continue
-                    self.clock.add(now_ns, p.t_us)
-                    if p.type == STATUS:
-                        self.status = status(p.payload)
-                    elif p.type == UART and p.source in UARTS:
-                        self.tail[p.source].extend(p.payload)
-                        self.uart_bytes[p.source] += len(p.payload)
-                        self.times[('bytes', p.source)].append((now, len(p.payload)))
-                        calls += [(fn, (p.payload, p.t_us, now)) for fn in self._uart_fns[p.source]]
-                    elif p.type == ANALOG:
-                        volts = analog(p.payload)['volts']
-                        self.analog.append((now, volts))
-                        calls += [(fn, (volts, p.t_us, now)) for fn in self._analog_fns]
+                    if self.version is None:        # not known to speak this protocol yet: its data can't be read
+                        continue
+                    try:
+                        self._packet(p, now, now_ns, calls)
+                    except (struct.error, ValueError, IndexError):
+                        self.bad_packets += 1       # the right CRC, the wrong layout
             for fn, args in calls:      # outside the lock: a listener may ask for rates
                 fn(*args)
+
+    def _packet(self, p, now, now_ns, calls):
+        """One data packet (under the lock); listeners to call afterwards go into calls."""
+        if p.type == STATUS:
+            self.status = status(p.payload)
+        elif p.type == UART and p.source in UARTS:
+            self.tail[p.source].extend(p.payload)
+            self.uart_bytes[p.source] += len(p.payload)
+            self.times[('bytes', p.source)].append((now, len(p.payload)))
+            calls += [(fn, (p.payload, p.t_us, now)) for fn in self._uart_fns[p.source]]
+        elif p.type == ANALOG:
+            volts = analog(p.payload)['volts']
+            self.analog.append((now, volts))
+            calls += [(fn, (volts, p.t_us, now)) for fn in self._analog_fns]
+        else:
+            return
+        self.clock.add(now_ns, p.t_us)
 
 
 BOARD_IDS = ('usb-1a86_USB_Serial', 'usb-Arduino')      # /dev/serial/by-id: a CH340 clone's, an Arduino's own

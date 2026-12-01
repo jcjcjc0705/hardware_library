@@ -7,15 +7,13 @@ import math
 import os
 import re
 
-CHANNELS = 6                                                # A0-A5
+MAX_INPUTS = 16                                             # a sensor hub board's A0-A15
 DISTANCES = [0.20, 0.30, 0.50, 0.80, 1.20]                  # m: the calibration's default steps
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.normpath(os.path.join(HERE, '..', 'config', 'ir_calibration.yaml'))
 DEFAULT = (0.6037, 1.16)            # the data sheet's typical curve (20 cm at 2.5 V, 150 cm at about 0.45 V)
 KEYS = ('scale', 'exponent')
-TEMPLATE = (f"# GP2Y0A02 calibration (ir_ui.py): d = scale * V^-exponent (m), one per input in order\n"
-            f"scale: [{', '.join([str(DEFAULT[0])] * CHANNELS)}]\n"
-            f"exponent: [{', '.join([str(DEFAULT[1])] * CHANNELS)}]\n")
+TEMPLATE = "# GP2Y0A02 calibration (ir_ui.py): d = scale * V^-exponent (m), one per input in order\nscale: []\nexponent: []\n"
 
 
 def fit(points):
@@ -56,23 +54,27 @@ def _find(text, key):
 
 
 def read_config(path=CONFIG):
-    """-> (scales, exponents), six each; the data sheet's curve when the file isn't there yet."""
+    """-> (scales, exponents), one per input in the file ([] when it isn't there yet; as_many() fills in)."""
     if not os.path.exists(path):
-        return [DEFAULT[0]] * CHANNELS, [DEFAULT[1]] * CHANNELS
+        return [], []
     with open(path) as f:
         text = f.read()
-    out = []
-    for key in KEYS:
-        values = [float(v) for v in _find(text, key).group(2).split(',')]
-        if len(values) != CHANNELS:
-            raise ValueError(f'{key} has {len(values)} values, not {CHANNELS}')
-        out.append(values)
+    out = [[float(v) for v in _find(text, key).group(2).split(',') if v.strip()] for key in KEYS]
+    if len(out[0]) != len(out[1]):
+        raise ValueError(f'{path}: {len(out[0])} scale values but {len(out[1])} exponent values')
     return out[0], out[1]
 
 
+def as_many(calibration, n):
+    """(scales, exponents) for n inputs: the data sheet's curve for those the file doesn't have."""
+    scales, exponents = calibration
+    return (list(scales[:n]) + [DEFAULT[0]] * (n - len(scales)),
+            list(exponents[:n]) + [DEFAULT[1]] * (n - len(exponents)))
+
+
 def write_config(path, index, scale, exponent):
-    """Set sensor `index`'s scale and exponent in the file, leaving the rest of it as it is (made first when
-    it isn't there)."""
+    """Set input `index`'s scale and exponent in the file, leaving the rest of it as it is (made first when
+    it isn't there; inputs before it that it doesn't have yet get the data sheet's curve)."""
     if not os.path.exists(path):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, 'w') as f:
@@ -81,7 +83,8 @@ def write_config(path, index, scale, exponent):
         text = f.read()
     for key, value in (('scale', f'{scale:.4f}'), ('exponent', f'{exponent:.3f}')):
         m = _find(text, key)
-        values = [v.strip() for v in m.group(2).split(',')]
+        values = [v.strip() for v in m.group(2).split(',') if v.strip()]
+        values += [str(DEFAULT[0] if key == 'scale' else DEFAULT[1])] * (index + 1 - len(values))
         values[index] = value
         text = text[:m.start()] + m.group(1) + ', '.join(values) + m.group(3) + text[m.end():]
     with open(path, 'w') as f:

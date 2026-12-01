@@ -8,7 +8,7 @@
 
 Two ways to reach a GPS (ublox.py): direct, its UART on any 3.3 V USB serial adapter (the baud found by
 listening, or given); or on a sensor hub board's UARTs (the Arduino Mega's mega_hub firmware, or another board
-that speaks its protocol; the baud given, 38400 when auto), up to three side by side.
+that speaks its protocol; the baud given, 38400 when auto), one panel for each UART given, side by side.
 
 For each GPS: its fix (type, satellites used, position, height, accuracy, speed, UTC) from NAV-PVT, and each
 satellite's signal (C/N0, dBHz) from NAV-SAT, which this window asks for once a second: green bars are the
@@ -107,6 +107,10 @@ STRINGS: Dict[str, tuple] = {
     "log_direct": ("{p}: a GPS at {b} baud", "{p}：{b} baud 有 GPS"),
     "log_hub": ("{p}: {v}", "{p}：{v}"),
     "log_disconnected": ("Disconnected", "已斷線"),
+    "log_protocol": ("{p}: the board speaks protocol {v}, this tool {w}. Upload mega_hub firmware 0.3.0 to it "
+                     "(mega_hub/firmware/firmware.sh build, then upload).",
+                     "{p}：板子用的是協定 {v}，這個工具是協定 {w}。請燒 mega_hub 韌體 0.3.0"
+                     "（mega_hub/firmware/firmware.sh build，再 upload）。"),
     "log_port_busy": ("{p} is held by another program (a driver such as mega_hub_node.py?): let it go first.",
                       "{p} 被別的程式佔用（mega_hub_node.py 之類的驅動？）：先讓它放開。"),
     "log_lost": ("Link lost: {e}", "連線中斷：{e}"),
@@ -274,12 +278,11 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
         outer = QVBoxLayout(root)
         outer.addLayout(self._build_topbar())
-        row = QHBoxLayout()
-        self.panels = [GpsPanel(self), GpsPanel(self), GpsPanel(self)]
+        self.panel_row = QHBoxLayout()
+        self.panels = []                # one per GPS: made as many as needed (panels_for)
         self.hub_gps = []               # ublox.HubGps while connected through a board
-        for p in self.panels:
-            row.addWidget(p, 1)
-        outer.addLayout(row, 1)
+        self.panels_for(1)
+        outer.addLayout(self.panel_row, 1)
         self.note = QLabel()
         self.note.setWordWrap(True)
         self.note.setStyleSheet("color:#868e96;")
@@ -358,18 +361,27 @@ class MainWindow(QMainWindow):
         self.lbl_uarts.setVisible(hub)
         self.uarts_edit.setVisible(hub)
         uarts = self.uarts() if hub else [None]
+        self.panels_for(len(uarts))
         for k, p in enumerate(self.panels):
             p.setVisible(k < len(uarts))
             p.title_key = f"Serial{uarts[k]}" if hub and k < len(uarts) else "gps_direct"
             p.retranslate()
 
+    def panels_for(self, n):
+        """At least n panels (one per GPS shown)."""
+        while len(self.panels) < n:
+            panel = GpsPanel(self)
+            self.panels.append(panel)
+            self.panel_row.addWidget(panel, 1)
+
     def uarts(self):
-        """The UARTs typed in (1-3, up to three), in that order."""
+        """The UARTs typed in (the board's: Serial1-3 on a Mega), each once, in that order."""
+        board = self.hub.UARTS if self.hub else (1, 2, 3)
         out = []
         for part in self.uarts_edit.text().replace(" ", "").split(","):
-            if part.isdigit() and 1 <= int(part) <= 3 and int(part) not in out:
+            if part.isdigit() and int(part) in board and int(part) not in out:
                 out.append(int(part))
-        return out[:3] or [1]
+        return out or [board[0]]
 
     # ---------------- language
     def toggle_language(self):
@@ -479,7 +491,9 @@ class MainWindow(QMainWindow):
     def _tick(self):
         for src in (self.link, self.direct):
             if src and src.is_open and src.error:
-                self.log(tr("log_lost", e=src.error))
+                wrong = getattr(src, "wrong_protocol", None)
+                self.log(tr("log_protocol", p=src.port, v=wrong, w=self.hub.PROTOCOL) if wrong is not None
+                         else tr("log_lost", e=src.error))
                 self.disconnect_()
                 self.update_conn()
         if (self.link and self.link.is_open and not self.link.version and not self._hub_asked and

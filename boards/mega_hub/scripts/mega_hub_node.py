@@ -36,6 +36,7 @@ it and tries again every 2 s. The board's counters that grow are logged: a UART'
 """
 import importlib.util
 import os
+import struct
 import sys
 import threading
 import time
@@ -227,7 +228,8 @@ class MegaHubNode(Node):
         if p.type == hub.VERSION:
             protocol, text = p.payload[0], p.payload[1:].decode(errors='replace')
             if protocol != hub.PROTOCOL:
-                self.get_logger().error(f'{self.port}: {text}, protocol {protocol}; this node speaks {hub.PROTOCOL}')
+                self.get_logger().error(f'{self.port}: {text}, protocol {protocol}; this node speaks {hub.PROTOCOL}: '
+                                        'upload mega_hub firmware 0.3.0 to it', throttle_duration_sec=60.0)
                 return False
             self.get_logger().info(f'{self.port}: {text}')
             self.started = True
@@ -241,18 +243,28 @@ class MegaHubNode(Node):
             for name, plugin, _ in self.devices:
                 self.call(name, plugin, 'on_start')
             return True
+        if not self.started:            # not known to speak this protocol yet: its data can't be read
+            return True
+        try:
+            if p.type == hub.ANALOG:
+                volts = hub.analog(p.payload)['volts']
+            elif p.type == hub.STATUS:
+                st = hub.status(p.payload)
+        except (struct.error, ValueError, IndexError):
+            self.get_logger().warning(f'{self.port}: a packet of type {p.type} with a layout this node doesn\'t read',
+                                      throttle_duration_sec=10.0)
+            return True
         self.clock.add(arrival, p.t_us)
         if p.type == hub.UART:
             for name, plugin, board in self.devices:
                 if board.uart == p.source:
                     self.call(name, plugin, 'on_uart', p.payload, p.t_us)
         elif p.type == hub.ANALOG:
-            volts = hub.analog(p.payload)['volts']
             for name, plugin, board in self.devices:
                 if board.pins:
                     self.call(name, plugin, 'on_analog', {k: volts[k] for k in board.pins if k in volts}, p.t_us)
         elif p.type == hub.STATUS:
-            self.check(hub.status(p.payload))
+            self.check(st)
         return True
 
     def check(self, st):

@@ -3,7 +3,7 @@
   HubIr    a sensor hub board's analog pins: mega_hub's protocol (version 3), which the Arduino Mega's firmware
            speaks, or another board's; it sends millivolts. Needs mega_hub's hub.py (hub_module()).
   TextIr   any board that prints a line of numbers for each reading on a serial port (an Arduino, ESP32, Pico, ...):
-           up to six, in A0-A5 order, separated by spaces or commas, as volts, millivolts, or ADC counts of a
+           up to 16, in A0, A1, ... order, separated by spaces or commas, as volts, millivolts, or ADC counts of a
            given full scale (1023 at 5 V for a 10-bit 5 V board, 4095 at 3.3 V for a 12-bit 3.3 V one).
 
 Both: open(...), close(), is_open, error, port, readings(since) -> [(host time, [volts])], rate(), channels.
@@ -22,6 +22,7 @@ UNITS = ['V', 'mV', '1023@5V', '4095@3.3V']                # what a TextIr line'
 FULL_SCALE = {'1023@5V': (1023, 5.0), '4095@3.3V': (4095, 3.3)}
 NUMBER = re.compile(r'[-+]?\d+(?:\.\d+)?')
 KEEP = 3000             # readings kept (30 s at 100 a second)
+MAX_INPUTS = 16         # a sensor hub board's A0-A15
 
 
 def to_volts(values: List[float], unit: str) -> List[float]:
@@ -34,9 +35,9 @@ def to_volts(values: List[float], unit: str) -> List[float]:
 
 
 def parse_line(line: str, unit: str) -> Optional[List[float]]:
-    """A printed line -> up to six voltages, or None when it has no number."""
+    """A printed line -> up to MAX_INPUTS voltages, or None when it has no number."""
     numbers = NUMBER.findall(line)
-    return to_volts([float(n) for n in numbers[:6]], unit) if numbers else None
+    return to_volts([float(n) for n in numbers[:MAX_INPUTS]], unit) if numbers else None
 
 
 def hub_module():
@@ -75,7 +76,8 @@ def serial_ports():
 
 
 class HubIr:
-    """Up to six analog pins of a sensor hub board (A0-A5 by default), through a hub.Link it opens."""
+    """Any analog pins of a sensor hub board (A0-A5 by default), through a hub.Link it opens; set_pins() changes
+    them while it runs."""
 
     def __init__(self, hub, pins=(0, 1, 2, 3, 4, 5)):
         self.hub = hub
@@ -88,6 +90,15 @@ class HubIr:
 
     channels = property(lambda self: len(self.pins))
 
+    def set_pins(self, pins):
+        self.pins = list(pins)
+        with self.lock:
+            self.ir.clear()
+        if self.link.is_open and self.link.version:
+            self.link.set_analog(self.pins)
+        else:
+            self.link.analog_pins = self.pins       # sent once the board has started
+
     def _on_analog(self, volts, t_us, now):
         with self.lock:
             self.ir.append((now, [volts.get(p, 0.0) for p in self.pins]))
@@ -99,6 +110,10 @@ class HubIr:
     @property
     def error(self) -> str:
         return self.link.error
+
+    @property
+    def wrong_protocol(self):
+        return self.link.wrong_protocol
 
     @property
     def port(self) -> str:

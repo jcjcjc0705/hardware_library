@@ -55,7 +55,7 @@ python3 tools/gps_ui.py --lang zh --hub --uarts 1,2 --port /dev/ttyUSB0       # 
 | 接法 | 怎麼接 |
 |---|---|
 | 直接接 | GPS 的 UART 接任何 3.3 V 的 USB 轉序列板（CP2102、CH340、FTDI），或只把 UART 原封不動轉到 USB 的板子。依序試 38400、9600、115200、230400 baud，聽到 UBX 或 NMEA 就用那個。出廠的 GPS 只送 NMEA，視窗會主動問 NAV-PVT（每秒 2 次），不改 GPS 的設定 |
-| 接在集線板的 UART | 板子講 `mega_hub` 的 sensor hub 協定（Mega 的韌體就是），只轉送 bytes。`--uarts` 給哪幾個 UART（最多三顆並排），鮑率照選的（自動是 38400）。要 `mega_hub` 的 `hub.py`（`boards/` 和 `sensors/` 放在一起，或裝好的 `mega_hub` package） |
+| 接在集線板的 UART | 板子講 `mega_hub` 的 sensor hub 協定（Mega 的韌體就是），只轉送 bytes。`--uarts` 給哪幾個 UART（視窗裡也能改），給幾個就並排幾個面板，鮑率照選的（自動是 38400）。要 `mega_hub` 的 `hub.py`（`boards/` 和 `sensors/` 放在一起，或裝好的 `mega_hub` package） |
 
 每一顆顯示：
 - **定位**（NAV-PVT）：定位種類和是否有效、參與定位的衛星數、緯度經度、橢球高和海拔、水平和垂直精度、速度和方向、pDOP、UTC、NAV-PVT 的頻率。

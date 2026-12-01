@@ -82,7 +82,7 @@ AA 55 | type u8 | source u8 | seq u16 | t_us u64 | len u16 | payload | crc u16
 | 檔案 | 內容 |
 |---|---|
 | `hub.py` | 協定（`Reader`、`command`、`uart_set`、`analog_set`、`status`、`analog`）、`ClockOffset`（板子的時間換到電腦的時鐘），和 `Link`：背景讀序列埠，收到版本就重設 UART 和類比腳，把資料交給登記的 listener（`on_uart`、`on_analog`）。也能直接跑來看板子 |
-| `mega_ui.py` | 板子的視窗（PyQt6）：韌體版本、已開機多久、傳輸量和 CRC 錯誤、時鐘跟這台電腦差多少；在這裡開 UART（鮑率）、類比腳，看每個 UART 每秒幾 bytes、板子的計數、最後收到的 bytes（當文字看），類比腳的電壓；問版本、重開板子 |
+| `mega_ui.py` | 板子的視窗（PyQt6）：韌體版本、已開機多久、傳輸量和 CRC 錯誤、時鐘跟這台電腦差多少；在這裡開 UART（鮑率）、類比腳，看每個 UART 每秒幾 bytes、板子的計數、最後收到的 bytes（當文字看），讀了幾支類比腳就列幾格電壓；問版本、重開板子 |
 
 感測器自己的視窗也能經板子讀它：`ublox_max_m10s` 的 `gps_ui.py`（接在哪個 UART）、`gp2y0a02_ir` 的 `ir_ui.py`（哪幾支類比腳），它們用這裡的 `hub.py`（`boards/` 和 `sensors/` 放在一起，或裝好的 `mega_hub` package）。同一塊板子一次只能開一個。
 
@@ -95,6 +95,7 @@ python3 tools/hub.py --uart 1:38400 --analog 0-5        # 10 s：每個 UART 每
 
 - `hub.py` 沒給 `--port` 時，找 `/dev/serial/by-id` 裡第一個 CH340 或 Arduino。UI 的序列埠清單先列 udev 規則取的名稱（`/dev/<資料夾>/<名稱>`），再列 `/dev/serial/by-id`、`ttyUSB*`、`ttyACM*`。
 - 都獨佔打開序列埠：驅動（`mega_hub_node.py`）開著時，要先讓它放開。連線會讓 Mega 重開，約 2 s 後才有資料；沒收到版本時，`Link` 每 3 s 問一次。
+- 板子講別的協定版本（例如還是舊韌體）時，不讀它的資料：`Link` 停下來，視窗說是哪個版本、要燒新韌體，然後斷線。讀序列埠時出了任何錯（格式讀不懂的封包只計數），視窗也會說原因再斷線，不會停在那裡沒反應。
 
 ## ROS 2（`scripts/mega_hub_node.py`）
 
@@ -138,16 +139,17 @@ ros2 run mega_hub mega_hub_node.py --ros-args -p port:=/dev/ttyUSB0 --params-fil
   - Mega 相容板用陶瓷振盪器，時鐘可能差到 0.65%（實測一塊比電腦慢 6518 ppm，每秒差 6.5 ms），所以偏差不是固定值。
   - 把板子的時間每 0.5 s 分一格，每格取 USB 延遲最小的那一包（先扣掉已經估到的漂移），對最近 30 s 的這些點擬合一條直線，同時得到偏差和漂移。
   - 板子的時間倒退超過 1 s，就當成重開，從頭估。
-- **啟動**：打開序列埠會讓 Mega 重開，約 2 s 後先收到版本（不會重開的板子，每 4 s 問一次，直到它回應）。協定版本不是 3 就不讀。收到版本才設定 UART 和類比腳、呼叫外掛的 `on_start`。
+- **啟動**：打開序列埠會讓 Mega 重開，約 2 s 後先收到版本（不會重開的板子，每 4 s 問一次，直到它回應）。協定版本不是 3 就不讀，記一行錯誤（請燒新韌體，每分鐘最多一次），每 2 s 重試。收到版本才設定 UART 和類比腳、呼叫外掛的 `on_start`；在那之前的封包不讀。
 - **斷線**：序列埠不見，或超過 3 s 沒有封包（狀態封包每秒一個），就關掉，每 2 s 重試一次。
 - **警告**：板子每秒回報的計數（輸入緩衝滿、壞指令）有增加時，會記一行警告；這邊 CRC 錯的封包也記。
 
 ## 實測
 
-- 韌體 0.3.0、node 和兩個外掛：用模擬的板子（pty，講協定 3）測過。node 設好 Serial1、Serial2 和 A0–A5，`hub_gps.py` 把模擬的 GPS 設成 NAV-PVT，NavSatFix 5.0 Hz，Range 100 Hz；`mega_ui.py`、`gps_ui.py`、`ir_ui.py` 都讀得到。
+- 韌體 0.3.0 在 Mega 上（2026-12-02，`hub.py --uart 2:38400 --uart 1:38400 --analog 0-5`）：兩個 UART 各每秒 500 bytes（兩顆 GPS 的 NAV-PVT），A0–A5 每秒 100 筆；10 s 收到 1096 包，CRC 錯誤 0。
+- node 和兩個外掛：用模擬的板子（pty，講協定 3）測過。node 設好 Serial1、Serial2 和 A0–A5，`hub_gps.py` 把模擬的 GPS 設成 NAV-PVT，NavSatFix 5.0 Hz，Range 100 Hz；`mega_ui.py`、`gps_ui.py`、`ir_ui.py` 都讀得到。
 - 在 Mega 上（2026-12-01）：兩組分壓都接到 GND（TX 腳開上拉電阻讀到 0）、兩顆 GPS 都從自己的 TX 回應；從 stamp 到收到，類比 0.3–3.4 ms（中位數 2.5），UART 的資料要再加上傳完它的時間（100 bytes 在 38400 baud 是 26 ms）；Mega 的時鐘比電腦慢 6518 ppm。
 
 ## 還沒做的
 
-- 韌體 0.3.0 在 Mega 上實測。
+- node 和兩個外掛在 Mega 上實測。
 - UART 裝置的 PPS（D2、D3 是外部中斷）用來對時。
