@@ -3,14 +3,13 @@
 
 Works over ssh or `docker exec`, no display needed:
 
-    ros2 run wheeltec_gripper_hardware gripper_tui.py --port /dev/can_arm_l            # CAN ID 5
-    ros2 run wheeltec_gripper_hardware gripper_tui.py --port /dev/can_arm_l --id 3
-    ros2 run wheeltec_gripper_hardware gripper_tui.py --port /dev/can_arm_l --scan     # find it
+    ros2 run wheeltec_gripper_hardware gripper_tui.py --port /dev/ttyACM0 --id 5       # CAN ID 5
+    ros2 run wheeltec_gripper_hardware gripper_tui.py --port /dev/ttyACM0              # find it first
 
 The port must be free. In a running robot container, release it from ros2_control first
-(every hardware component on that port), see the README. --scan first finds the DM motors on
-the bus (a register read on 0x7FF) and skips their IDs: the gripper's all-zero status query
-would be an MIT command to a DM.
+(every hardware component on that port), see the README. Without --id (or with --scan) it first
+finds the DM motors on the bus (a register read on 0x7FF) and skips their IDs: the gripper's
+all-zero status query would be an MIT command to a DM.
 
 Position control, in degrees of the gripper motor (20 = fully open, 1764 = fully closed). The
 firmware moves relative to its own target, which nobody can read: only o and c (full stroke) set
@@ -169,9 +168,9 @@ def run(scr, args) -> None:
     curses.curs_set(0)
     scr.nodelay(True)
     scr.keypad(True)
-    g = G.DmCanGripper(args.port, addr=args.id, log=lambda m: None)
+    g = G.DmCanGripper(args.port, addr=args.id or 0, log=lambda m: None)
     try:
-        console = Console(g, args.scan)
+        console = Console(g, args.scan or args.id is None)
         next_t = time.perf_counter()
         while True:
             ch = scr.getch()
@@ -191,8 +190,8 @@ def run(scr, args) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--port", help="DAMIAO USB2CAN serial port (default: the first one found)")
-    ap.add_argument("--id", type=lambda x: int(x, 0), default=G.DM_ADDRESS,
-                    help=f"the gripper's address = CAN ID ({G.DM_ADDRESS})")
+    ap.add_argument("--id", type=lambda x: int(x, 0), default=None,
+                    help="the gripper's address = CAN ID (default: find it)")
     ap.add_argument("--scan", action="store_true", help="find the gripper (addresses 1-18, DM IDs skipped)")
     args = ap.parse_args()
     curses.wrapper(run, args)

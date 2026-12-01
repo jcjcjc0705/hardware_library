@@ -277,7 +277,7 @@ class OidWheel:
     name: str = ""
     pole_pairs: int = POLE_PAIRS
     radius: float = WHEEL_RADIUS        # m
-    # 軟體上限，所有命令都會被夾在這些範圍內。預設值給測試台用，上機器人再調
+    # 軟體上限，所有命令都會被夾在這些範圍內。預設值給測試台用，裝上去再調
     max_velocity: float = 30.0          # rad/s at the wheel (driver rated about 105.8 at 36 V)
     # 空載輪子 1 A 持續 0.3 s 就到 12 rad/s（2026-11-16 實測），所以預設給低
     max_current: float = 1.5            # A (driver: 4 A continuous, 8 A max)

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""The motors of the Isaac Sim backend, for the step gate (docs/ARCHITECTURE.md 5.1, 5.2, 6.1).
+"""The motors of the Isaac Sim backend, for a scene with the step gate (README).
 
 isaac_sim_hardware sends the MIT commands (joint side) on <prefix>/joint_command (q*, dq*, tau_ff)
-and <prefix>/joint_gains (kp, kd). In scene_gate.usda the step gate publishes the state before
+and <prefix>/joint_gains (kp, kd). In a scene with it, the step gate publishes the state before
 every physics step on <prefix>/step_state and waits for this node's answer on
 <prefix>/step_command: [k, effort per joint..., damping per joint...], joints in the order of
 <prefix>/step_names. For every step, from the newest command (the targets are held between
@@ -10,7 +10,7 @@ commands, as the real drive holds its last CAN frame):
 
   DM joints  joint side -> motor side through the reduction r (q*r, dq*r, kp/r^2, kd/r^2, tau_ff/r),
              the joint's motor model package (its model.onnx, ideal or NSSM, with the package's
-             delay), and back to the joint: torque * r. The damping channel (5.2) is 0 until a
+             delay), and back to the joint: torque * r. The damping channel is 0 until a
              package has one.
   wheels     the response model in the config: the speed command arrives `delay` late, the target
              ramps to it at `accel`, and a velocity loop with gain `kd` follows the target, its
@@ -19,7 +19,7 @@ commands, as the real drive holds its last CAN frame):
   the rest   zero torque and `damping`: joints with no command (not wired), and every joint once
              no command has come for COMMAND_TIMEOUT.
 
-A command source on the steps clock (six_leg_control's policy_runner with clock:=steps, steps.py)
+A command source on the steps clock (a policy runner that keeps time by the physics steps)
 sends its MIT command for step k on <prefix>/step_policy: [k, every, q*..., dq*..., kp..., kd...,
 tau_ff...] in step_names order, NaN for joints it doesn't drive, a wheel's speed in dq*. From its
 first message ([k, every] with NaN only arms it) this node then holds back its answer to every
@@ -35,12 +35,11 @@ package (name, kind, created, delay, the sha256 of its model.onnx and package.js
 wheel model, the config and its sha256, policy_delay_steps. experiment_recorder puts that into every
 recording's experiment.json, so a comparison knows which model versions the simulation ran.
 
-The mechanism model (6.5) isn't trained yet; it will sit after the motor models. With the
-real-time scene (no gate) no step_state comes and this node does nothing.
+With a real-time scene (no gate) no step_state comes and this node does nothing.
 
 Parameters:
-  config   actuators.yaml: which motor (package) and reduction each joint has, the wheel model
-  models   directory of the motor model packages (actuator_model/models, mounted at /models)
+  config   a YAML file: which motor (package) and reduction each joint has, the wheel model
+  models   directory of the motor model packages (each a model.onnx and its package.json)
   prefix   Isaac's topic prefix (/isaac)
   policy_wait          s to wait for a steps-clock source's command (0.03; the gate waits 0.05)
   policy_delay_steps   physics steps between the step a command is computed on and the step it
@@ -63,8 +62,8 @@ from std_msgs.msg import Float64MultiArray, String
 
 COMMAND_TIMEOUT = 0.5    # s
 MISSES = 3               # due steps-clock commands missing in a row before going back to the controllers'
-PHYSICS_HZ = 200.0       # the gate's step (ARCHITECTURE 4.4)
-META_KEY = 'six_leg.actuator'
+PHYSICS_HZ = 200.0       # the gate's step
+META_KEY = 'actuator_model'          # the model's metadata (JSON): kind, state_size, dt, ...
 ONNX_INPUTS = ['cmd_pos', 'cmd_vel', 'kp', 'kd', 'tau_ff', 'pos', 'vel', 'state']
 
 

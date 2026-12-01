@@ -3,8 +3,8 @@
 
 Works over ssh or `docker exec`, no display needed:
 
-    ros2 run damiao_hardware dm_tui.py --port /dev/can_lf            # scan CAN IDs 1-15
-    ros2 run damiao_hardware dm_tui.py --port /dev/can_lf --ids 2,3   # only these
+    ros2 run damiao_hardware dm_tui.py --port /dev/ttyACM0            # scan CAN IDs 1-15
+    ros2 run damiao_hardware dm_tui.py --port /dev/ttyACM0 --ids 2,3   # only these
 
 The port must be free. In a running robot container, release it from ros2_control first
 (every hardware component on that port), see the README.

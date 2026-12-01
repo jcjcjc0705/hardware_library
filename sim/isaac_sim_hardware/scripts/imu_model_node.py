@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The IMU of the Isaac Sim backend, for the step gate (docs/ARCHITECTURE.md 6.1, 10).
+"""The IMU of the Isaac Sim backend, for a scene with the step gate (README).
 
-In scene_gate.usda the step gate publishes the state before every physics step on
+In such a scene the step gate publishes the state before every physics step on
 <prefix>/step_state: [k, t, q..., dq..., body position xyz, orientation xyzw, linear velocity xyz,
 angular velocity xyz], velocities in the world frame. Every `every` steps (2: 100 Hz with 200 Hz
 physics) this node publishes what an IMU at the body's origin (base_link), axes along the body's,
@@ -14,7 +14,7 @@ reads, as sensor_msgs/Imu on <prefix>/imu, stamped with the simulation time:
 
 It announces its settings on <prefix>/models (latched), like motor_model_node, for the recordings.
 
-isaac_sim_hardware's IsaacSimImu puts it into the IMU's state interfaces, and the stack's
+isaac_sim_hardware's IsaacSimImu puts it into the IMU's state interfaces, and the robot's
 imu_sensor_broadcaster publishes it as it will the real robot's (<namespace>/imu). So the IMU
 follows the physics steps, not Isaac's frames, and its topic and format are the real robot's.
 

@@ -18,9 +18,9 @@ namespace isaac_sim_hardware
 /**
  * ros2_control SensorInterface for the IMU of a robot simulated in Isaac Sim (hardware:=isaac).
  * It reads sensor_msgs/Imu from <topic_prefix>/imu, which imu_model_node.py makes from the step
- * gate's step_state (scene_gate.usda, 100 Hz), into the state interfaces imu_sensor_broadcaster
- * reads, so the simulated stack publishes its IMU exactly as the real robot's driver will
- * (hardware/sensors/cmp10a_imu_hardware).
+ * gate's step_state (100 Hz), into the state interfaces imu_sensor_broadcaster reads, so the
+ * simulated robot publishes its IMU the way a real IMU's ros2_control driver does
+ * (sensors/cmp10a_imu_hardware).
  *
  * One <sensor> with the state interfaces orientation.x/y/z/w, angular_velocity.x/y/z and
  * linear_acceleration.x/y/z (any subset).

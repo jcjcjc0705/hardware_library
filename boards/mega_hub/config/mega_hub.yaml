@@ -1,0 +1,18 @@
+# mega_hub_node.py's parameters: an example board with two u-blox GPS and three IR. The port comes from whoever
+# starts it. Each device is a plugin from that sensor's package; its own parameters are in that package's README.
+/**:
+  ros__parameters:
+    devices: [gps_a, gps_b, ir]
+    analog_sample_ms: 5           # the pins in use are read this often
+    analog_period_ms: 10          # each pin's median of its last 3 reads is sent this often
+    gps_a:
+      plugin: ublox_max_m10s/hub_gps.py
+      uart: 1                     # Serial1: RX1 D19, TX1 D18
+      baud: 38400
+    gps_b:
+      plugin: ublox_max_m10s/hub_gps.py
+      uart: 2                     # Serial2: RX2 D17, TX2 D16
+      baud: 38400
+    ir:
+      plugin: gp2y0a02_ir/hub_ir.py
+      analog: [0, 1, 2]           # A0-A2

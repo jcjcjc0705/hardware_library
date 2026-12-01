@@ -3,9 +3,9 @@
   Macros for a robot's <ros2_control> block. Include with
     <xacro:include filename="$(find wheeltec_gripper_hardware)/urdf/wheeltec_gripper.xacro"/>
 
-  <ros2_control name="gripper_arm_l" type="system">
-    <xacro:wheeltec_gripper_hardware hardware="${hardware}" transport="dm_usb2can/Usb2Can" port="/dev/can_arm_l"/>
-    <xacro:wheeltec_gripper_joint name="arm_l_gripper" can_id="5"/>
+  <ros2_control name="gripper" type="system">
+    <xacro:wheeltec_gripper_hardware hardware="${hardware}" transport="dm_usb2can/Usb2Can" port="/dev/ttyACM0"/>
+    <xacro:wheeltec_gripper_joint name="gripper_joint" can_id="5"/>
   </ros2_control>
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">

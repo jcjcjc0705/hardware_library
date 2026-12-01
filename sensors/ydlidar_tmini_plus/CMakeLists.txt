@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.8)
+project(ydlidar_tmini_plus)
+find_package(ament_cmake REQUIRED)
+install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+install(PROGRAMS tools/tmini.py tools/tmini_ui.py DESTINATION lib/${PROJECT_NAME})
+ament_package()

@@ -23,8 +23,8 @@
 ## 除錯
 
 ```bash
-ros2 run hw_transport can_tool send dm_usb2can/Usb2Can /dev/can_lf 7FF#0200330700000000 -w 300   # 讀 DM CAN ID 2 的 Master ID
-ros2 run hw_transport can_tool send dm_usb2can/Usb2Can /dev/can_lf 005#0F00 -w 300               # 查詢 OID 輪子 5 的故障碼
+ros2 run hw_transport can_tool send dm_usb2can/Usb2Can /dev/ttyACM0 7FF#0200330700000000 -w 300   # 讀 DM CAN ID 2 的 Master ID
+ros2 run hw_transport can_tool send dm_usb2can/Usb2Can /dev/ttyACM0 005#0F00 -w 300               # 查詢 OID 輪子 5 的故障碼
 ```
 
 序列埠以獨佔方式開啟，同時間只能有一個程式使用（包括 `dm_motor.py` 等 Python 工具）。

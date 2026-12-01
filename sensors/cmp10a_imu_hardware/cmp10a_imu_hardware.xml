@@ -1,0 +1,5 @@
+<library path="cmp10a_imu_hardware">
+  <class name="cmp10a_imu_hardware/Cmp10aImu" type="cmp10a_imu_hardware::Cmp10aImu" base_class_type="hardware_interface::SensorInterface">
+    <description>Yahboom CMP10A IMU (WitMotion protocol) on its own USB serial port.</description>
+  </class>
+</library>

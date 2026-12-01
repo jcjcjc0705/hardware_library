@@ -11,7 +11,7 @@ OIDelec OID-MINI-CAN 輪轂馬達驅動器的 ros2_control SystemInterface：`oi
 | `transport` | 必填 | 開發板的 transport plugin，例如 `dm_usb2can/Usb2Can` |
 | `port` | 必填 | 開發板的 port |
 | `transport.<名稱>` | | 傳給 transport 的參數 |
-| `feedback_timeout` | `1.0` | 超過此秒數沒有轉速回覆時，`read()` 回傳 ERROR。跟同一肢的 DM 共用達妙 USB2CAN，流量大時回覆會被轉接器延遲（`damiao_hardware` 的 README），所以跟 DM 一樣是 1 s |
+| `feedback_timeout` | `1.0` | 超過此秒數沒有轉速回覆時，`read()` 回傳 ERROR。跟 DM 共用同一個達妙 USB2CAN 時，流量大時回覆會被轉接器延遲（`damiao_hardware` 的 README），所以跟 DM 一樣是 1 s |
 | `heartbeat_period` | `0.05` | 心跳間隔，應小於驅動器心跳逾時（U-FOC 設定，約 1 s）的一半 |
 | `max_frame_rate` | `100` | 每秒送給每個驅動器的幀數上限，與控制頻率無關 |
 

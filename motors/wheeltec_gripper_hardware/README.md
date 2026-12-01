@@ -1,6 +1,6 @@
 # wheeltec_gripper_hardware
 
-WHEELTEC MS42DC 步進電機夾爪的 ros2_control SystemInterface：`wheeltec_gripper_hardware/WheeltecGripperSystem`，位置控制，可接任何 `hw_transport` 開發板。機器人上夾爪接在手臂那條 CAN 匯流排的末端，跟手臂的 DM 馬達共用同一個達妙 USB2CAN。
+WHEELTEC MS42DC 步進電機夾爪的 ros2_control SystemInterface：`wheeltec_gripper_hardware/WheeltecGripperSystem`，位置控制，可接任何 `hw_transport` 開發板，也可以接在 DM 馬達那條 CAN 匯流排上，跟它們共用同一個達妙 USB2CAN。
 
 ## 參數
 
@@ -74,7 +74,7 @@ plugin 因此這樣做：
 
 `ros2 run wheeltec_gripper_hardware gripper_tui.py --port <port> [--id 5] [--scan]`：終端介面，建立於 `tools/gripper.py`。使用前須讓 ros2_control 釋放該 port（見 hardware_library 的 README）。
 
-- `--scan` 會先在 0x7FF 讀暫存器，找出匯流排上的 DM 並跳過它們的 ID：夾爪的查詢是全 0 的 8 bytes，對 DM 而言是 MIT 指令。
+- 沒給 `--id`（或加 `--scan`）時先掃描：在 0x7FF 讀暫存器，找出匯流排上的 DM 並跳過它們的 ID，再找夾爪。夾爪的查詢是全 0 的 8 bytes，對 DM 而言是 MIT 指令，所以沒有預設地址。
 - 狀態以 10 Hz 查詢。剛開啟時目標未知，方向鍵不會動，要先全開或全閉一次。
 
 | 鍵 | 功能 |

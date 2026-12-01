@@ -6,7 +6,7 @@
   <description>
     ros2_control plugins for a robot simulated in Isaac Sim, selected with hardware:=isaac: the
     joints (isaac_sim_hardware/IsaacSimSystem) and the IMU (isaac_sim_hardware/IsaacSimImu), plus
-    the motor and IMU model nodes for the step gate of scene_gate.usda.
+    the motor and IMU model nodes for a scene's step gate.
   </description>
   <maintainer email="a0905256272@gmail.com">screamlab</maintainer>
   <license>Apache-2.0</license>
@@ -20,7 +20,7 @@
   <depend>sensor_msgs</depend>
 
   <exec_depend>xacro</exec_depend>
-  <!-- motor_model_node.py, imu_model_node.py; onnxruntime comes from pip (robot_image/Dockerfile) -->
+  <!-- motor_model_node.py, imu_model_node.py; onnxruntime comes from pip (no rosdep key) -->
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>rclpy</exec_depend>

@@ -3,8 +3,8 @@
 
 Works over ssh or `docker exec`, no display needed:
 
-    ros2 run oid_wheel_hardware oid_tui.py --port /dev/can_lf --ids 5
-    ros2 run oid_wheel_hardware oid_tui.py --port /dev/can_lf          # scan IDs 1-16
+    ros2 run oid_wheel_hardware oid_tui.py --port /dev/ttyACM0 --ids 5
+    ros2 run oid_wheel_hardware oid_tui.py --port /dev/ttyACM0          # scan IDs 1-16
 
 The port must be free. In a running robot container, release it from ros2_control first
 (every hardware component on that port), see the README. Scanning sends a fault query to

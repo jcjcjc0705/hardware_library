@@ -22,7 +22,7 @@ pluginlib_export_plugin_description_file(hardware_interface isaac_sim_hardware.x
 install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
 install(DIRECTORY urdf DESTINATION share/${PROJECT_NAME})
 install(TARGETS isaac_sim_hardware LIBRARY DESTINATION lib)
-# For the step gate (scene_gate.usda): the motors (MIT commands -> joint torques, per physics step)
+# For a scene's step gate: the motors (MIT commands -> joint torques, per physics step)
 # and the IMU (the body's state -> sensor_msgs/Imu, every 2 steps).
 install(PROGRAMS scripts/motor_model_node.py scripts/imu_model_node.py DESTINATION lib/${PROJECT_NAME})
 

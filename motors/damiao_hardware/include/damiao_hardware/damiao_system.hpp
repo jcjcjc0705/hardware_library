@@ -25,7 +25,7 @@ namespace damiao_hardware
  *
  * <hardware> params:
  *   transport           hw_transport plugin of the board, e.g. dm_usb2can/Usb2Can (required)
- *   port                the board's port, e.g. /dev/can_lf (required)
+ *   port                the board's port, e.g. /dev/ttyACM0 (required)
  *   transport.<key>     passed to the transport as <key>, e.g. transport.baudrate
  *   feedback_timeout    seconds without feedback from a motor before read() fails (1.0)
  *   current_loop_bandwidth  the current-loop bandwidth (register I_BW, 0x18) every motor must

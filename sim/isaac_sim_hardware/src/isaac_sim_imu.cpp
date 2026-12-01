@@ -68,7 +68,7 @@ CallbackReturn IsaacSimImu::on_configure(const rclcpp_lifecycle::State &)
   executor_ = std::make_unique<rclcpp::executors::SingleThreadedExecutor>();
   executor_->add_node(node_);
   spin_thread_ = std::thread([this] {executor_->spin();});
-  RCLCPP_INFO(get_logger(), "%s: reading %s (the step gate's IMU, scene_gate.usda)", sensor.c_str(),
+  RCLCPP_INFO(get_logger(), "%s: reading %s (the step gate's IMU)", sensor.c_str(),
     topic.c_str());
   return CallbackReturn::SUCCESS;
 }
@@ -108,7 +108,7 @@ return_type IsaacSimImu::read(const rclcpp::Time &, const rclcpp::Duration &)
     values.fill(kNaN);
     if (!timeout_logged_) {
       RCLCPP_WARN(
-        get_logger(), "no IMU on %s/imu%s: publishing NaN (only scene_gate.usda has the IMU; is it "
+        get_logger(), "no IMU on %s/imu%s: publishing NaN (only a scene with the step gate has the IMU; is it "
         "playing?)", prefix_.c_str(), have_ ? " lately" : " yet");
       timeout_logged_ = true;
     }

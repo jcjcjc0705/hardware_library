@@ -30,8 +30,8 @@ CAN（接口一、二，CanGripper）：標準幀，CAN ID = 地址，預設 1 M
   回饋：ID 固定 0x0A，8 bytes：地址 | 到位 | 速度 2B | 角度 4B（USB 版拿掉校驗）
   7A 協議塞不進 CAN 幀，上位機模式只能走 USB
 
-達妙 USB2CAN（DmCanGripper）：機器人上的接法，夾爪跟手臂的 DM 馬達在同一條匯流排、同一個轉接器
-  CAN 幀同上，地址預設 5（DM 用 CAN ID 1–4）
+達妙 USB2CAN（DmCanGripper）：夾爪跟 DM 馬達在同一條匯流排、同一個轉接器
+  CAN 幀同上，地址要避開匯流排上 DM 的 CAN ID（例如 DM 用 1–4 時設 5）
   轉接器是 921600 baud 的虛擬序列埠：送出 30 bytes（55 AA 開頭，CAN ID 小端在 [13][14]，資料在 [21:29]），
   收到 16 bytes（AA 開頭、55 結尾，[1] = 0x11 是收到的 CAN 幀，[3:7] CAN ID，[7:15] 資料）
   ⚠️ 匯流排上有 DM 時不要對 DM 的 CAN ID 送查詢：全 0 的 8 bytes 對 DM 是 MIT 指令。scan() 會先避開
@@ -55,7 +55,7 @@ from serial.tools import list_ports
 
 CH9102 = (0x1A86, 0x55D4)  # 主板上的 USB 轉串口晶片
 CAN_ADAPTER = (0x1A86, 0x7523)  # USB 轉 CAN 轉接器（CH340）
-DM_USB2CAN = (0x2E88, 0x4603)  # 達妙 USB2CAN（HDSC CDC），手臂的 DM 馬達也在上面
+DM_USB2CAN = (0x2E88, 0x4603)  # 達妙 USB2CAN（HDSC CDC），DM 馬達也接這個
 
 # 7B 協議
 CLOSE, OPEN = 1, 0
@@ -97,7 +97,6 @@ ADAPTER_SPEED_CODES = {1000000: 0x01, 800000: 0x02, 500000: 0x03, 400000: 0x04, 
 
 # 達妙 USB2CAN 的序列協議（與 DM 馬達的 dm_motor.py 相同），CAN 鮑率固定 1 Mbps
 DM_BAUD = 921600
-DM_ADDRESS = 5  # 機器人上夾爪的地址（docs/ARCHITECTURE.md 的 CAN ID 表）
 _DM_TX = bytes([0x55, 0xAA, 0x1E, 0x03, 0x01, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
 DM_PARAM_ID = 0x7FF  # DM 讀寫暫存器的 ID：用來找出匯流排上的 DM，避開它們的 CAN ID
@@ -490,13 +489,13 @@ class CanGripper(Gripper):
 
 
 class DmCanGripper(Gripper):
-    """經達妙 USB2CAN 控制：機器人上的接法，夾爪跟手臂的 DM 馬達在同一條匯流排。
+    """經達妙 USB2CAN 控制：夾爪跟 DM 馬達在同一條匯流排。addr 0 是還不知道（先 scan()）。
 
     動作與狀態查詢跟 CanGripper 相同；上位機模式（電流、零點、設備參數）只能用 USB 的 Gripper。
     序列埠以獨佔方式開啟，同一時間只能有一個程式使用轉接器（包括 ros2_control）。
     """
 
-    def __init__(self, port=None, addr=DM_ADDRESS, subdiv=32, log=print):
+    def __init__(self, port, addr, subdiv=32, log=print):
         port = port or find_port(DM_USB2CAN)
         if port is None:
             raise RuntimeError("找不到達妙 USB2CAN（2e88:4603），請確認 USB 已接上")

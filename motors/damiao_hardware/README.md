@@ -9,9 +9,9 @@
 | 參數 | 預設值 | 說明 |
 |---|---|---|
 | `transport` | 必填 | 開發板的 transport plugin，例如 `dm_usb2can/Usb2Can` |
-| `port` | 必填 | 開發板的 port，例如 `/dev/can_lf` |
+| `port` | 必填 | 開發板的 port，例如 `/dev/ttyACM0` |
 | `transport.<名稱>` | | 傳給 transport 的參數 |
-| `feedback_timeout` | `1.0` | 某顆馬達超過此秒數沒有回授時，`read()` 回傳 ERROR。達妙 USB2CAN 流量大時，回授會一批批延遲才送到：一肢 4 顆 DM 加夾爪時每秒好幾次 40–60 ms，偶爾超過 100 ms（2026-12-01 實測，跟 CAN 線、USB 孔無關），0.1 s 會誤判成斷線 |
+| `feedback_timeout` | `1.0` | 某顆馬達超過此秒數沒有回授時，`read()` 回傳 ERROR。達妙 USB2CAN 流量大時，回授會一批批延遲才送到：一個轉接器上 4 顆 DM 加一個夾爪時每秒好幾次 40–60 ms，偶爾超過 100 ms（2026-12-01 實測，跟 CAN 線、USB 孔無關），0.1 s 會誤判成斷線 |
 | `current_loop_bandwidth` | 不檢查 | 每顆馬達應有的電流環頻寬（暫存器 I_BW，0x18，100–10000），例如 `2000`。configure 時讀取，不同就寫入 RAM（不存 flash）並發出警告；寫不進去就 configure 失敗 |
 
 `<joint>`：
@@ -39,6 +39,8 @@
 - **deactivate / shutdown / error**：失能所有馬達。
 
 ## 除錯工具
+
+`dm_tui.py` 直接跟馬達通訊，用來讀寫暫存器、清故障、設零點，要先讓 ros2_control 放開 port。
 
 `ros2 run damiao_hardware dm_tui.py --port <port> [--ids 2,3] [--kp 10] [--kd 1]`：終端介面，建立於 `tools/dm_motor.py`。使用前須讓 ros2_control 釋放該 port（見 hardware_library 的 README）。
 

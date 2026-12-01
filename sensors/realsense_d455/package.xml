@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>realsense_d455</name>
+  <version>0.1.0</version>
+  <description>
+    RealSense D455 settings for Intel's realsense2_camera (ROS apt packages): its streams, for one
+    driver per camera.
+  </description>
+  <maintainer email="a0905256272@gmail.com">screamlab</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>realsense2_camera</exec_depend>
+  <exec_depend>image_transport_plugins</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

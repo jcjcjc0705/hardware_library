@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!-- The <hardware> of a CMP10A IMU (cmp10a_imu_hardware/Cmp10aImu, include/cmp10a_imu_hardware/cmp10a_imu.hpp).
+     Use it inside <ros2_control type="sensor"> next to a <sensor> with the imu_sensor_broadcaster
+     state interfaces. axes: the IMU axis along the base's x, y and z, e.g. "-y x z". -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="cmp10a_imu_hardware" params="port baud:=230400 state_timeout:=0.1 axes:='x y z'">
+    <hardware>
+      <plugin>cmp10a_imu_hardware/Cmp10aImu</plugin>
+      <param name="port">${port}</param>
+      <param name="baud">${baud}</param>
+      <param name="state_timeout">${state_timeout}</param>
+      <param name="axes">${axes}</param>
+    </hardware>
+  </xacro:macro>
+</robot>

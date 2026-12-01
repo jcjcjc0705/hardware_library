@@ -1,0 +1,27 @@
+# YDLIDAR T-mini Plus for ydlidar_ros2_driver_node (the driver's params/Tmini.yaml, checked against the
+# user manual and data sheet). port and frame_id come from whoever starts the driver. A LiDAR's own
+# frequency and ignore_array can go in a file of its own given after this one; tools/tmini_ui.py writes
+# them into the file it is given (--config, this one by default).
+/**:
+  ros__parameters:
+    frequency: 10.0           # scans/s, 6-12; 10 gives about 400 points (0.9 deg) a turn, 6 about 670 (0.54 deg)
+    ignore_array: ""          # ROS angle ranges to drop, "a1,a2,b1,b2" (deg, -180..180): what blocks the view
+    baudrate: 230400          # data sheet: 230400 8N1, 3.3 V
+    lidar_type: 1             # TYPE_TRIANGLE (the manual's Tmini.launch)
+    device_type: 0            # serial
+    sample_rate: 4            # 4000 points/s
+    abnormal_check_count: 4
+    intensity: true
+    intensity_bit: 8
+    isSingleChannel: false
+    fixed_resolution: true
+    reversion: true           # with inverted: counter-clockwise, ROS's convention
+    inverted: true
+    auto_reconnect: true
+    support_motor_dtr: false
+    angle_min: -180.0
+    angle_max: 180.0
+    range_min: 0.05           # data sheet: 0.05-12 m (80 % reflectivity), 4 m at 10 %
+    range_max: 12.0
+    invalid_range_is_inf: false
+    debug: false

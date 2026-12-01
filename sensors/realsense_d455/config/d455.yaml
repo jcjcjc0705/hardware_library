@@ -1,0 +1,19 @@
+# RealSense D455 for realsense2_camera_node (4.59), every camera. camera_name and serial_no come from
+# whoever starts each one.
+/**:
+  ros__parameters:
+    enable_depth: true
+    depth_module.depth_profile: "848,480,30"   # the D455's best depth resolution; 0.4-6 m (data sheet)
+    enable_color: true
+    rgb_camera.color_profile: "848,480,30"
+    enable_infra1: false
+    enable_infra2: false
+    enable_gyro: false                          # the robot's IMU is the CMP10A
+    enable_accel: false
+    pointcloud.enable: false                    # depth images; a point cloud costs CPU, turn on when used
+    align_depth.enable: false
+    publish_tf: true                            # <camera>_link to its optical frames; urdf has base_link to <camera>_link
+    tf_publish_rate: 0.0                        # static only
+    wait_for_device_timeout: -1.0               # wait for it to be plugged in
+    reconnect_timeout: 6.0
+    initial_reset: false

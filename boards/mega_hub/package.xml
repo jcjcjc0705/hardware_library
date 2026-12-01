@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>mega_hub</name>
+  <version>0.1.0</version>
+  <description>
+    An Arduino Mega 2560 as a USB hub for UART and analog sensors: firmware/ is its sketch (it passes any
+    UART's bytes and reads any analog pin), tools/hub.py speaks its packets, mega_hub_node.py runs the board
+    and loads each sensor's plugin from that sensor's package.
+  </description>
+  <maintainer email="a0905256272@gmail.com">screamlab</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>python3-serial</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

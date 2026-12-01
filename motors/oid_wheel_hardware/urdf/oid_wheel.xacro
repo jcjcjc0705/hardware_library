@@ -4,7 +4,7 @@
     <xacro:include filename="$(find oid_wheel_hardware)/urdf/oid_wheel.xacro"/>
 
   <ros2_control name="wheels" type="system">
-    <xacro:oid_wheel_hardware hardware="${hardware}" transport="dm_usb2can/Usb2Can" port="/dev/can_lf"/>
+    <xacro:oid_wheel_hardware hardware="${hardware}" transport="dm_usb2can/Usb2Can" port="/dev/ttyACM0"/>
     <xacro:oid_wheel_joint name="wheel_lf" can_id="5"/>
   </ros2_control>
 -->
