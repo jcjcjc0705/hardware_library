@@ -23,5 +23,4 @@
     angle_max: 180.0
     range_min: 0.05           # data sheet: 0.05-12 m (80 % reflectivity), 4 m at 10 %
     range_max: 12.0
-    invalid_range_is_inf: false
     debug: false
