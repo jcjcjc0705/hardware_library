@@ -20,7 +20,7 @@ hardware_library/
 ├── sensors/gp2y0a02_ir/         GP2Y0A02YK0F 紅外線測距：mega_hub 的外掛（Range）；看電壓、逐顆校正的視窗（經集線板
 │                                或任何會印數字的板子）
 ├── sim/isaac_sim_hardware/      Isaac Sim 後端（hardware:=isaac），透過 Isaac 的 ROS 2 graph；
-│                                給有等指令節點的場景用的馬達模型節點和 IMU
+│                                給有等指令節點的場景用的馬達模型節點、IMU、光達轉送節點
 ├── udev/                        主機用的工具，不是 ROS package：USB 序列裝置的固定名稱（usb_names.py）、
 │                                換 CP210x 的序號（cp210x_serial.py）、ASMedia USB 控制器的省電和重置（asmedia.py）
 └── examples/dm_oid_bench/       測試台：兩顆 DM-J10010-2EC + 一個 OID 輪子，同一個 USB2CAN

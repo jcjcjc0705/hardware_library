@@ -5,7 +5,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-set(DEPENDENCIES hardware_interface pluginlib rclcpp rclcpp_lifecycle sensor_msgs)
+set(DEPENDENCIES hardware_interface pluginlib rclcpp rclcpp_lifecycle sensor_msgs std_msgs)
 find_package(ament_cmake REQUIRED)
 foreach(dependency IN ITEMS ${DEPENDENCIES})
   find_package(${dependency} REQUIRED)
@@ -22,8 +22,8 @@ pluginlib_export_plugin_description_file(hardware_interface isaac_sim_hardware.x
 install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
 install(DIRECTORY urdf DESTINATION share/${PROJECT_NAME})
 install(TARGETS isaac_sim_hardware LIBRARY DESTINATION lib)
-# For a scene's step gate: the motors (MIT commands -> joint torques, per physics step)
-# and the IMU (the body's state -> sensor_msgs/Imu, every 2 steps).
-install(PROGRAMS scripts/motor_model_node.py scripts/imu_model_node.py DESTINATION lib/${PROJECT_NAME})
+# The motors (MIT commands -> joint torques, every physics step, for the scene's step gate) and
+# the LiDARs (Isaac's scans -> the real drivers' topics and values).
+install(PROGRAMS scripts/motor_model_node.py scripts/lidar_relay_node.py DESTINATION lib/${PROJECT_NAME})
 
 ament_package()

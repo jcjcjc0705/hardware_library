@@ -8,12 +8,12 @@
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:macro name="isaac_sim_hardware"
-               params="topic_prefix:='/isaac' publish_rate:=50 state_timeout:=1.0 velocity_kd:=1.0 position_kp:=20.0 position_kd:=1.0 default_effort_limit:=100.0">
+               params="topic_prefix:='/isaac' state_timeout:=1.0 step_wait:=0.5 velocity_kd:=1.0 position_kp:=20.0 position_kd:=1.0 default_effort_limit:=100.0">
     <hardware>
       <plugin>isaac_sim_hardware/IsaacSimSystem</plugin>
       <param name="topic_prefix">${topic_prefix}</param>
-      <param name="publish_rate">${publish_rate}</param>
       <param name="state_timeout">${state_timeout}</param>
+      <param name="step_wait">${step_wait}</param>
       <param name="velocity_kd">${velocity_kd}</param>
       <param name="position_kp">${position_kp}</param>
       <param name="position_kd">${position_kd}</param>
@@ -23,11 +23,12 @@
 
   <!-- The <hardware> element of the IMU's <ros2_control type="sensor"> block for hardware:=isaac
        (isaac_sim_hardware/IsaacSimImu, include/isaac_sim_hardware/isaac_sim_imu.hpp). -->
-  <xacro:macro name="isaac_sim_imu_hardware" params="topic_prefix:='/isaac' state_timeout:=0.2">
+  <xacro:macro name="isaac_sim_imu_hardware" params="topic_prefix:='/isaac' state_timeout:=1.0 step_wait:=0.5">
     <hardware>
       <plugin>isaac_sim_hardware/IsaacSimImu</plugin>
       <param name="topic_prefix">${topic_prefix}</param>
       <param name="state_timeout">${state_timeout}</param>
+      <param name="step_wait">${step_wait}</param>
     </hardware>
   </xacro:macro>
 </robot>
