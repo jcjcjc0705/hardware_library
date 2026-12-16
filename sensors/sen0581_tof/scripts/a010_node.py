@@ -18,15 +18,17 @@ Topics (private, so /<name>/...):
 All in frame_id, an optical frame (z forward, x right, y down). The pixel value is taken as the depth
 along z (not the range along the ray); stamp: when the frame arrived.
 
-It opens the port exclusively (a010.py), reads the lens, sets ISP on, BINN, UNIT and FPS from its
-parameters, then ANTIMMI (anti_mmi; at every start, as it can't be read back: 0, auto, keeps ToFs
-facing the same place from disturbing each other, README), and turns the USB output on and the LCD
+It opens the port exclusively (a010.py), reads the lens, turns ISP off if it is on, sets BINN, UNIT and
+FPS from its parameters, starts ISP in its turn (a010.isp_turn: the drivers sharing a /tmp, e.g. one
+container, start their modules 0.15 s apart, as ToFs started together disturb each other, README), then
+sets ANTIMMI (anti_mmi, at every start as it can't be read back; 0, auto, by way of manual 10: keeps
+ToFs facing the same place from disturbing each other, README), and turns the USB output on and the LCD
 output off (lcd: true leaves it on; with it on the module sends far fewer frames, README); the module
 keeps these until it loses power. The module sends at its own pace (about 15/s) and sends the latest
 frame again when FPS gives it no new one: only the first of each frame id is published, FPS frames a
-second. When the port goes away or no new frame comes for 3 s it closes it and tries again every 2 s.
-On exit it turns the USB output and ISP off: the IR stops (less power and heat while no driver runs);
-the next start turns it on.
+second. When the port goes away or no new frame comes for 3 s it closes it and tries again every 2 s. On
+exit it turns the USB output and ISP off: the IR stops (less power and heat while no driver runs); the
+next start turns it on.
 """
 import os
 import sys
@@ -97,10 +99,14 @@ class A010Node(Node):
             self.get_logger().warning(f'{self.port}: the module has a distortion, not used: {lens.raw}')
         if lens != self.lens:
             self.lens, self.rays = lens, {}
-        for key, value in (('ISP', 1), ('BINN', self.binn), ('UNIT', self.unit), ('FPS', self.fps)):
+        if before.get('ISP') == 1:
+            tof.set('ISP', 0)                   # started again below, in its turn
+        for key, value in (('BINN', self.binn), ('UNIT', self.unit), ('FPS', self.fps)):
             if before.get(key) != value:
-                tof.set(key, value)
-        tof.set('ANTIMMI', self.anti_mmi)       # every time (it can't be read back), after FPS
+                tof.set(key, value)             # taken while ISP is off, kept when it starts
+        if not tof.isp_on():
+            self.get_logger().warning(f'{a010.TURN_FILE} can\'t be used: ISP started without waiting its turn')
+        tof.anti_mmi(self.anti_mmi)             # every time (it can't be read back), after FPS and ISP
         tof.usb_output(True, lcd=self.lcd)
         n = a010.BINNING[self.binn]
         self.get_logger().info(

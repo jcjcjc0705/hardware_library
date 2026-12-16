@@ -140,13 +140,15 @@ STRINGS: Dict[str, tuple] = {
     "s_lcd": ("; with the LCD on too the module sends only about {f} at 100×100 and loses the rest",
               "；小螢幕也開著時，100×100 模組每秒只送得出約 {f} 幀，其他的掉了"),
     "s_note": ("Only what you change is sent, and ANTIMMI every time, after FPS: reading it back gives the FPS "
-               "value, whatever was set, so what the module has can't be read. ANTIMMI: -1 off, 0 auto, 1-41 "
-               "manual; in manual, ToFs facing the same place disturb each other (README). The driver "
-               "(a010_node.py) sets BINN, UNIT, FPS, ANTIMMI and the LCD output (lcd) from the settings file at "
-               "every start and turns the USB output on.",
+               "value, whatever was set, so what the module has can't be read. ANTIMMI: -1 off, 0 auto (sent by "
+               "way of manual 10), 1-41 manual. ToFs facing the same place disturb each other in manual, and in "
+               "auto too when their ISPs started at the same moment (README). The driver (a010_node.py) sets BINN, "
+               "UNIT, FPS, ANTIMMI and the LCD output (lcd) from the settings file at every start, starts ISP in "
+               "its turn and turns the USB output on.",
                "只送出有改的項目，ANTIMMI 每次都送（在 FPS 後面）：讀回來的是 FPS 的值，不是設的值，所以讀不出模組現在"
-               "是哪個。ANTIMMI：-1 關、0 自動、1–41 手動；手動時好幾顆照同一個地方會互相干擾（README）。"
-               "驅動（a010_node.py）每次啟動都會照設定檔設 BINN、UNIT、FPS、ANTIMMI 和小螢幕輸出（lcd），並打開 USB 輸出。"),
+               "是哪個。ANTIMMI：-1 關、0 自動（先送手動 10 再送 0）、1–41 手動。好幾顆照同一個地方時，手動會互相干擾，"
+               "自動但 ISP 同時啟動也會（README）。驅動（a010_node.py）每次啟動都會照設定檔設 BINN、UNIT、FPS、ANTIMMI "
+               "和小螢幕輸出（lcd），輪流打開 ISP，並打開 USB 輸出。"),
     "grp_cfg": ("Settings file (the driver's)", "設定檔（驅動的）"),
     "c_file": ("File", "檔案"),
     "c_values": ("In the file", "檔案裡"),
@@ -827,7 +829,7 @@ class MainWindow(QMainWindow):
                 lens = None
             before = (s["DISP"], s["ISP"])
             if s["ISP"] != 1:
-                tof.set("ISP", 1)
+                tof.isp_on()
             tof.usb_output(True)
             return tof.settings(), lens, before
         self.run_async(task, on_done=self._connected)
@@ -837,7 +839,10 @@ class MainWindow(QMainWindow):
         disp0, isp0 = before
         self.tof.usb_output(bool(disp0 & DISP_USB))
         if self.tof.get("ISP") != isp0:
-            self.tof.set("ISP", isp0)
+            if isp0 == 1:
+                self.tof.isp_on()
+            else:
+                self.tof.set("ISP", isp0)
         return bool(disp0 & DISP_USB), isp0
 
     def _connected(self, result):
@@ -902,7 +907,7 @@ class MainWindow(QMainWindow):
 
         def task():
             if self.tof.get("ISP") != 1:
-                self.tof.set("ISP", 1)
+                self.tof.isp_on()
             self.tof.usb_output(True)
             return self.tof.settings()
         self.run_async(task, on_done=lambda s: (self._set_module(s), self.log(tr("log_started"))))
@@ -937,7 +942,12 @@ class MainWindow(QMainWindow):
 
         def task():
             for key, value in changes:
-                self.tof.set(key, value)
+                if key == "ANTIMMI":
+                    self.tof.anti_mmi(value)            # 0 by way of a manual value
+                elif key == "ISP" and value == 1:
+                    self.tof.isp_on()                   # in its turn
+                else:
+                    self.tof.set(key, value)
             return self.tof.settings()
 
         def done(s):

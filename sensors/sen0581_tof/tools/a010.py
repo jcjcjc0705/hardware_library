@@ -29,21 +29,24 @@ how many it takes: fewer than it sends, and it sends the latest again (the same 
 with the top 20-odd rows already the next frame's: new_frames drops these); more, and the rest are
 lost (frame ids). So with the LCD output off: FPS 10 gives 10 new frames/s, FPS 15 15, none lost.
 AT+COEFF?: fx = fy = 75.0 on both; u0, v0 49.65, 51.50 and 50.97, 53.50.
-Measured (2026-12-16, four modules side by side looking at the same desk 0.68 m away, FPS 10): each
-pixel's depth spreads (std, frame to frame; the median over pixels) 77-256 mm with ANTIMMI manual (10 on
-all four, or 1, 11, 21, 31), 7.4-18 mm with 0 (auto) and 8.9-20 mm with -1 (off); 7.5-11 mm with one
-module alone.
+Measured (2026-12-16, four modules facing the same desk, README): ANTIMMI manual makes them disturb each
+other (each pixel's depth spreads 77-293 mm frame to frame, 7.5-14 mm with one alone); auto (0) keeps
+them apart only when it comes from a manual value and their ISPs started apart: not within 0.01 s of
+each other (drivers started together), nor 1.5 s (15 frames at FPS 10). Hence isp_turn (ISP_GAP) and
+A010.anti_mmi (AUTO_FROM).
 """
 from __future__ import annotations
 
 import argparse
 import collections
+import fcntl
 import glob
 import math
 import os
 import re
 import struct
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
@@ -56,6 +59,9 @@ FOV_H, FOV_V = 70.0, 60.0       # deg, data sheet
 RANGE_MIN, RANGE_MAX = 0.2, 2.5  # m, data sheet
 SETTINGS = ('ISP', 'BINN', 'DISP', 'BAUD', 'UNIT', 'FPS')      # what AT+X? reads back
 WRITE_ONLY = ('ANTIMMI',)       # AT+X? doesn't answer what was set: set() takes the OK
+AUTO_FROM = 10                  # ANTIMMI 0 (auto) is set by way of this manual value (A010.anti_mmi)
+ISP_GAP = 0.15                  # s between the ISP starts taken through one turn file (isp_turn)
+TURN_FILE = os.path.join(tempfile.gettempdir(), 'a010_isp_turn')     # the last ISP start: one per /tmp
 DISP_LCD, DISP_USB, DISP_UART = 1, 2, 4
 BINNING = {1: 100, 2: 50, 4: 25}        # BINN -> rows = cols
 UART_BAUDS = (9600, 57600, 115200, 230400, 460800, 921600, 1000000, 2000000, 3000000)   # BAUD 0-8
@@ -411,6 +417,33 @@ def busy_hint(port: str, e: Exception) -> str:
     return f'{port}: {text}'
 
 
+def isp_turn(gap: float = ISP_GAP, path: str = TURN_FILE) -> bool:
+    """Right before AT+ISP=1: wait until `gap` s after the last ISP start announced in `path` (by any
+    process that sees the file: the same /tmp, e.g. one container), then announce this one. ISPs started
+    together (drivers started at once) disturb each other whatever ANTIMMI does; ISP_GAP apart they don't
+    (module docstring). -> False (no wait) when the file can't be used."""
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o666)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)              # one at a time; closing the file lets go
+        try:
+            last = float(os.pread(fd, 32, 0).decode('ascii', 'replace'))
+        except ValueError:
+            last = -math.inf
+        wait = last + gap - time.monotonic()
+        if 0 < wait <= gap:                         # more: from before a reboot
+            time.sleep(wait)
+        os.ftruncate(fd, 0)
+        os.pwrite(fd, f'{time.monotonic():.6f}'.encode(), 0)
+        return True
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
 class A010:
     """One module. A reader thread splits what it sends into frames and AT answers."""
 
@@ -522,6 +555,19 @@ class A010:
             raise ToFError(f'AT+{key}={value}: it reads back {got}')
         return got
 
+    def isp_on(self) -> bool:
+        """ISP 1 in its turn (isp_turn): -> False if it went without one (the turn file can't be used)."""
+        turn = isp_turn(ISP_GAP, TURN_FILE)
+        self.set('ISP', 1)
+        return turn
+
+    def anti_mmi(self, value: int) -> int:
+        """ANTIMMI; 0 (auto) by way of AUTO_FROM: auto keeps modules apart only coming from a manual value
+        (module docstring)."""
+        if value == 0:
+            self.set('ANTIMMI', AUTO_FROM)
+        return self.set('ANTIMMI', value)
+
     def usb_output(self, on: bool, lcd: Optional[bool] = None) -> int:
         """Turn the frames over USB on or off; the LCD's too when lcd is given (with it on, the module
         sends far fewer frames over USB), else it and the UART bit stay as they are."""
@@ -586,7 +632,7 @@ def main():
                   f'{lens.cy:.2f}')
         disp = s['DISP']
         if s['ISP'] != 1:
-            tof.set('ISP', 1)                # off when no driver runs; frames in 1-2 s
+            tof.isp_on()                     # off when no driver runs; frames in 1-2 s
             time.sleep(2.0)
         tof.usb_output(True)
         frames = tof.wait_frames(1000, args.seconds)
