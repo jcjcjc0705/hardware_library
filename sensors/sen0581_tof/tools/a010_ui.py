@@ -69,8 +69,7 @@ STRINGS: Dict[str, tuple] = {
     "grp_dev": ("Device", "裝置"),
     "d_name": ("Name", "名稱"), "d_sn": ("USB serial", "USB 序號"), "d_mode": ("Mode", "模式"),
     "d_lens": ("Lens (AT+COEFF?)", "鏡頭（AT+COEFF?）"),
-    "mode_fmt": ("{n}×{n} · FPS {fps} · UNIT {unit} · ISP {isp} · ANTIMMI {anti}",
-                 "{n}×{n} · FPS {fps} · UNIT {unit} · ISP {isp} · ANTIMMI {anti}"),
+    "mode_fmt": ("{n}×{n} · FPS {fps} · UNIT {unit} · ISP {isp}", "{n}×{n} · FPS {fps} · UNIT {unit} · ISP {isp}"),
     "lens_fmt": ("fx {fx:.2f} · fy {fy:.2f} · centre {cx:.2f}, {cy:.2f} (of 100×100)",
                  "fx {fx:.2f} · fy {fy:.2f} · 中心 {cx:.2f}, {cy:.2f}（100×100 的）"),
     "lens_none": ("no answer: the data sheet's field of view is used", "沒有回應：改用規格書的視角"),
@@ -134,21 +133,24 @@ STRINGS: Dict[str, tuple] = {
     "s_baud": ("BAUD (the 4-pin UART only)", "BAUD（只影響 4 pin UART）"),
     "s_read": ("Read", "讀取"),
     "s_apply": ("Set on the module", "設定到模組"),
-    "s_cfg": ("The config file's BINN, FPS, UNIT, LCD", "填入設定檔的 BINN、FPS、UNIT、小螢幕"),
+    "s_cfg": ("The config file's BINN, FPS, UNIT, ANTIMMI, LCD", "填入設定檔的 BINN、FPS、UNIT、ANTIMMI、小螢幕"),
     "s_link": ("At {n}×{n} the USB link carries about {f:.0f} frames/s{over}",
                "{n}×{n} 時 USB 每秒約傳得動 {f:.0f} 幀{over}"),
     "s_over": (": FPS {fps} loses frames", "：FPS {fps} 會掉幀"),
     "s_lcd": ("; with the LCD on too the module sends only about {f} at 100×100 and loses the rest",
               "；小螢幕也開著時，100×100 模組每秒只送得出約 {f} 幀，其他的掉了"),
-    "s_note": ("Only what you change is sent. ANTIMMI: 0 auto, 1-41 manual; it follows FPS (set FPS to 10 and "
-               "it reads 10). The driver (a010_node.py) sets BINN, UNIT, FPS and the LCD output (lcd) from the "
-               "settings file at every start and turns the USB output on.",
-               "只送出有改的項目。ANTIMMI：0 自動、1–41 手動；它會跟著 FPS 變（FPS 設成 10，讀回來是 10）。"
-               "驅動（a010_node.py）每次啟動都會照設定檔設 BINN、UNIT、FPS 和小螢幕輸出（lcd），並打開 USB 輸出。"),
+    "s_note": ("Only what you change is sent, and ANTIMMI every time, after FPS: reading it back gives the FPS "
+               "value, whatever was set, so what the module has can't be read. ANTIMMI: -1 off, 0 auto, 1-41 "
+               "manual; in manual, ToFs facing the same place disturb each other (README). The driver "
+               "(a010_node.py) sets BINN, UNIT, FPS, ANTIMMI and the LCD output (lcd) from the settings file at "
+               "every start and turns the USB output on.",
+               "只送出有改的項目，ANTIMMI 每次都送（在 FPS 後面）：讀回來的是 FPS 的值，不是設的值，所以讀不出模組現在"
+               "是哪個。ANTIMMI：-1 關、0 自動、1–41 手動；手動時好幾顆照同一個地方會互相干擾（README）。"
+               "驅動（a010_node.py）每次啟動都會照設定檔設 BINN、UNIT、FPS、ANTIMMI 和小螢幕輸出（lcd），並打開 USB 輸出。"),
     "grp_cfg": ("Settings file (the driver's)", "設定檔（驅動的）"),
     "c_file": ("File", "檔案"),
     "c_values": ("In the file", "檔案裡"),
-    "c_write_mode": ("Write BINN, FPS, UNIT, LCD from above", "寫入上面的 BINN、FPS、UNIT、小螢幕"),
+    "c_write_mode": ("Write BINN, FPS, UNIT, ANTIMMI, LCD from above", "寫入上面的 BINN、FPS、UNIT、ANTIMMI、小螢幕"),
     "c_write_range": ("Write the colour range (Depth)", "寫入顏色範圍（深度圖）"),
     "c_reload": ("Re-read", "重新讀取"),
     "c_note": ("A driver reads the file when it starts (from an image: once the image is built again).",
@@ -436,6 +438,7 @@ class MainWindow(QMainWindow):
         near, far = cfg.get("color_range", [RANGE_MIN, RANGE_MAX])
         self.near_spin.setValue(near)
         self.far_spin.setValue(far)
+        self.anti_spin.setValue(cfg.get("anti_mmi", 0))       # the module can't say its own
         self._colours_changed()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
@@ -862,8 +865,7 @@ class MainWindow(QMainWindow):
         self.dev["name"].setText(port_name(port) or tr("unnamed"))
         self.dev["sn"].setText(usb_serial(port) or "—")
         n = BINNING.get(s.get("BINN"), "?")
-        self.dev["mode"].setText(tr("mode_fmt", n=n, fps=s.get("FPS"), unit=s.get("UNIT"), isp=s.get("ISP"),
-                                    anti=s.get("ANTIMMI")))
+        self.dev["mode"].setText(tr("mode_fmt", n=n, fps=s.get("FPS"), unit=s.get("UNIT"), isp=s.get("ISP")))
         lens = self.lens
         self.dev["lens"].setText(tr("lens_fmt", fx=lens.fx, fy=lens.fy, cx=lens.cx, cy=lens.cy) if lens
                                  else tr("lens_none"))
@@ -881,7 +883,7 @@ class MainWindow(QMainWindow):
         i = self.binn_box.findData(s.get("BINN"))
         if i >= 0:
             self.binn_box.setCurrentIndex(i)
-        for spin, key in ((self.unit_spin, "UNIT"), (self.fps_spin, "FPS"), (self.anti_spin, "ANTIMMI")):
+        for spin, key in ((self.unit_spin, "UNIT"), (self.fps_spin, "FPS")):    # not ANTIMMI: it isn't read
             if s.get(key) is not None:
                 spin.setValue(s[key])
         disp = s.get("DISP") or 0
@@ -927,7 +929,8 @@ class MainWindow(QMainWindow):
         want = {"ISP": self.isp_box.currentIndex(), "BINN": self.binn_box.currentData(),
                 "UNIT": self.unit_spin.value(), "FPS": self.fps_spin.value(), "ANTIMMI": self.anti_spin.value(),
                 "DISP": disp | ((before.get("DISP") or 0) & DISP_USB), "BAUD": self.baud_box.currentData()}
-        changes = [(k, v) for k, v in want.items() if v != before.get(k)]     # in this order: FPS before ANTIMMI
+        # in this order: FPS before ANTIMMI, which goes every time (it isn't read, so never in `before`)
+        changes = [(k, v) for k, v in want.items() if v != before.get(k)]
         if not changes:
             self.log(tr("log_nothing"))
             return
@@ -939,7 +942,7 @@ class MainWindow(QMainWindow):
 
         def done(s):
             self._set_module(s)
-            self.log(tr("log_set", c=", ".join(f"{k} {before.get(k)} → {v}" for k, v in changes)))
+            self.log(tr("log_set", c=", ".join(f"{k} {before.get(k, '?')} → {v}" for k, v in changes)))
             self.log(tr("log_settings", s=settings_text(s)))
         self.run_async(task, on_done=done)
 
@@ -952,6 +955,8 @@ class MainWindow(QMainWindow):
             self.fps_spin.setValue(cfg["fps"])
         if "unit" in cfg:
             self.unit_spin.setValue(cfg["unit"])
+        if "anti_mmi" in cfg:
+            self.anti_spin.setValue(cfg["anti_mmi"])
         if "lcd" in cfg:
             self.chk_lcd.setChecked(cfg["lcd"])
 
@@ -996,7 +1001,8 @@ class MainWindow(QMainWindow):
             return
         cfg = read_config(CONFIG_FILE)
         self.lbl_cfg_values.setText(" · ".join(f"{k} {cfg.get(k, '—')}" for k in
-                                              ("binn", "fps", "unit", "lcd", "point_cloud", "color_range")))
+                                              ("binn", "fps", "unit", "anti_mmi", "lcd", "point_cloud",
+                                               "color_range")))
 
     def _write(self, **values):
         cfg = read_config(CONFIG_FILE)
@@ -1012,7 +1018,7 @@ class MainWindow(QMainWindow):
 
     def write_mode(self):
         self._write(binn=self.binn_box.currentData(), fps=self.fps_spin.value(), unit=self.unit_spin.value(),
-                    lcd=self.chk_lcd.isChecked())
+                    anti_mmi=self.anti_spin.value(), lcd=self.chk_lcd.isChecked())
 
     def write_range(self):
         self._write(color_range=[round(self.near_spin.value(), 2), round(self.far_spin.value(), 2)])

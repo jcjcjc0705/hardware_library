@@ -11,7 +11,9 @@ difference (the link is USB, about 150 kB/s whatever it is set to).
 AT commands (the module's AT command manual), each ending in \\r: AT+X? answers
 +X=<v>\\r\\nOK\\r\\n, AT+X=<v> answers OK. ISP (0 stop, 1 run), BINN (1: 100x100, 2: 50x50, 4: 25x25),
 DISP (bits: 1 LCD, 2 USB, 4 UART), BAUD (the 4-pin UART), UNIT (0: auto, 1-10 mm), FPS (1-19),
-ANTIMMI (-1 off, 0 auto, 1-41 manual). AT+COEFF? (not in that list; Sipeed's ROS driver asks it)
+ANTIMMI (-1 off, 0 auto, 1-41 manual: against other modules' IR; AT+ANTIMMI? answers the FPS value
+whatever it was set to, so it isn't read: not in SETTINGS, and set() takes its OK). AT+COEFF? (not in
+that list; Sipeed's ROS driver asks it)
 answers +COEFF=1, OK, then JSON: the module's own lens, fx fy u0 v0 in 1/2^18 pixel of the 100x100
 image whatever BINN is, and k1 k2 k3 k4_p1 k5_p2 skew (all 0 on ours).
 
@@ -27,6 +29,10 @@ how many it takes: fewer than it sends, and it sends the latest again (the same 
 with the top 20-odd rows already the next frame's: new_frames drops these); more, and the rest are
 lost (frame ids). So with the LCD output off: FPS 10 gives 10 new frames/s, FPS 15 15, none lost.
 AT+COEFF?: fx = fy = 75.0 on both; u0, v0 49.65, 51.50 and 50.97, 53.50.
+Measured (2026-12-16, four modules side by side looking at the same desk 0.68 m away, FPS 10): each
+pixel's depth spreads (std, frame to frame; the median over pixels) 77-256 mm with ANTIMMI manual (10 on
+all four, or 1, 11, 21, 31), 7.4-18 mm with 0 (auto) and 8.9-20 mm with -1 (off); 7.5-11 mm with one
+module alone.
 """
 from __future__ import annotations
 
@@ -48,7 +54,8 @@ import serial
 BAUD = 115200                   # any: the link is USB
 FOV_H, FOV_V = 70.0, 60.0       # deg, data sheet
 RANGE_MIN, RANGE_MAX = 0.2, 2.5  # m, data sheet
-SETTINGS = ('ISP', 'BINN', 'DISP', 'BAUD', 'UNIT', 'FPS', 'ANTIMMI')
+SETTINGS = ('ISP', 'BINN', 'DISP', 'BAUD', 'UNIT', 'FPS')      # what AT+X? reads back
+WRITE_ONLY = ('ANTIMMI',)       # AT+X? doesn't answer what was set: set() takes the OK
 DISP_LCD, DISP_USB, DISP_UART = 1, 2, 4
 BINNING = {1: 100, 2: 50, 4: 25}        # BINN -> rows = cols
 UART_BAUDS = (9600, 57600, 115200, 230400, 460800, 921600, 1000000, 2000000, 3000000)   # BAUD 0-8
@@ -282,12 +289,13 @@ def usb_serial(port: str) -> str:
 
 
 # ---------------------------------------------------------------- config/a010.yaml
-CONFIG_KEYS = ('binn', 'fps', 'unit', 'lcd', 'point_cloud', 'color_range')
+CONFIG_KEYS = ('binn', 'fps', 'unit', 'anti_mmi', 'lcd', 'point_cloud', 'color_range')
 BOOL_KEYS = ('lcd', 'point_cloud')
 
 
 def read_config(path: str = CONFIG_PATH) -> dict:
-    """{binn, fps, unit: int; lcd, point_cloud: bool; color_range: [near, far]} from a010.yaml (the keys it has)."""
+    """{binn, fps, unit, anti_mmi: int; lcd, point_cloud: bool; color_range: [near, far]} from a010.yaml (the keys
+    it has)."""
     out = {}
     try:
         with open(path) as f:
@@ -501,7 +509,12 @@ class A010:
         return parse_coeff(self.at('+COEFF?', timeout=2.0, until=COEFF_END))
 
     def set(self, key: str, value: int) -> int:
+        """AT+<key>=<value>, checked by reading it back; a WRITE_ONLY key by its answer ending in OK."""
         text = self.at(f'+{key}={value}')
+        if key in WRITE_ONLY:
+            if not text.endswith('OK'):         # not ERROR, nor an "OK" among pixel bytes before it
+                raise ToFError(f'AT+{key}={value}: {text[-60:]!r}')
+            return value
         if 'OK' not in text:
             raise ToFError(f'AT+{key}={value}: {text}')
         got = self.get(key)

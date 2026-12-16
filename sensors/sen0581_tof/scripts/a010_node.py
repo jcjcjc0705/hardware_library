@@ -19,12 +19,14 @@ All in frame_id, an optical frame (z forward, x right, y down). The pixel value 
 along z (not the range along the ray); stamp: when the frame arrived.
 
 It opens the port exclusively (a010.py), reads the lens, sets ISP on, BINN, UNIT and FPS from its
-parameters and turns the USB output on and the LCD output off (lcd: true leaves it on; with it on the
-module sends far fewer frames, README); the module keeps these until it loses power. The module
-sends at its own pace (about 15/s) and sends the latest frame again when FPS gives it no new one:
-only the first of each frame id is published, FPS frames a second. When the port goes away or no
-new frame comes for 3 s it closes it and tries again every 2 s. On exit it turns the USB output and
-ISP off: the IR stops (less power and heat while no driver runs); the next start turns it on.
+parameters, then ANTIMMI (anti_mmi; at every start, as it can't be read back: 0, auto, keeps ToFs
+facing the same place from disturbing each other, README), and turns the USB output on and the LCD
+output off (lcd: true leaves it on; with it on the module sends far fewer frames, README); the module
+keeps these until it loses power. The module sends at its own pace (about 15/s) and sends the latest
+frame again when FPS gives it no new one: only the first of each frame id is published, FPS frames a
+second. When the port goes away or no new frame comes for 3 s it closes it and tries again every 2 s.
+On exit it turns the USB output and ISP off: the IR stops (less power and heat while no driver runs);
+the next start turns it on.
 """
 import os
 import sys
@@ -55,14 +57,16 @@ class A010Node(Node):
         self.binn = int(p('binn', 1))
         self.fps = int(p('fps', 10))
         self.unit = int(p('unit', 0))
+        self.anti_mmi = int(p('anti_mmi', 0))
         self.lcd = bool(p('lcd', False))
         self.cloud = bool(p('point_cloud', True))
         near, far = (float(v) for v in p('color_range', [a010.RANGE_MIN, a010.RANGE_MAX]))
         if not self.port:
             raise RuntimeError('a010_node: the port parameter is required')
-        if self.binn not in a010.BINNING or not 1 <= self.fps <= 19 or not 0 <= self.unit <= 10:
-            raise RuntimeError(f'a010_node: binn {self.binn}, fps {self.fps}, unit {self.unit}: '
-                               'binn 1, 2 or 4; fps 1-19; unit 0-10')
+        if (self.binn not in a010.BINNING or not 1 <= self.fps <= 19 or not 0 <= self.unit <= 10
+                or not -1 <= self.anti_mmi <= 41):
+            raise RuntimeError(f'a010_node: binn {self.binn}, fps {self.fps}, unit {self.unit}, anti_mmi '
+                               f'{self.anti_mmi}: binn 1, 2 or 4; fps 1-19; unit 0-10; anti_mmi -1 to 41')
         self.pub_image = self.create_publisher(Image, '~/depth/image_raw', qos_profile_sensor_data)
         self.pub_info = self.create_publisher(CameraInfo, '~/depth/camera_info', qos_profile_sensor_data)
         self.pub_cloud = self.create_publisher(PointCloud2, '~/points', qos_profile_sensor_data)
@@ -96,10 +100,12 @@ class A010Node(Node):
         for key, value in (('ISP', 1), ('BINN', self.binn), ('UNIT', self.unit), ('FPS', self.fps)):
             if before.get(key) != value:
                 tof.set(key, value)
+        tof.set('ANTIMMI', self.anti_mmi)       # every time (it can't be read back), after FPS
         tof.usb_output(True, lcd=self.lcd)
         n = a010.BINNING[self.binn]
         self.get_logger().info(
-            f'{self.port}: {n}x{n}, FPS {self.fps}, UNIT {self.unit}, LCD {"on" if self.lcd else "off"}; lens ' +
+            f'{self.port}: {n}x{n}, FPS {self.fps}, UNIT {self.unit}, ANTIMMI {self.anti_mmi}, '
+            f'LCD {"on" if self.lcd else "off"}; lens ' +
             (f'fx {lens.fx:.2f} fy {lens.fy:.2f} centre {lens.cx:.2f} {lens.cy:.2f}' if lens else 'from the data sheet') +
             '; was ' + ', '.join(f'{k} {v}' for k, v in before.items()))
 
